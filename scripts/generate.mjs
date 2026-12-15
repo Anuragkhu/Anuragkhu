@@ -1,950 +1,551 @@
 #!/usr/bin/env node
-// generate.mjs — builds every SVG section of Anurag's GitHub profile README.
-//
-// Concept: everything is made of GitHub contribution squares. Each section is
-// a self-contained animated SVG (dark + light) whose squares build themselves,
-// hold, clear and rebuild on a loop via CSS animations inside the SVG — the
-// only kind of animation GitHub renders inside a README <img>.
-//
-// Data: real numbers are fetched from the GitHub API when possible
-// (GITHUB_TOKEN enables GraphQL; the public REST user endpoint is tried either
-// way). Any failure falls back to data/fallback.json — this script never
-// crashes because the network did. Output is deterministic for the same data
-// (seeded RNG), so the daily Actions run only commits when something changed.
-//
-// Node >= 20, zero external dependencies. Run: node scripts/generate.mjs
+// Generates Anurag's GitHub profile SVGs, following the reference guide's
+// spec: 880px cards, everything made of contribution squares, every card
+// builds itself, holds, clears and rebuilds on its own loop. Colour is
+// Anurag's purple palette (violet ramp) instead of the guide's, with green
+// kept only for commit squares / branch line / success states.
+// Zero dependencies, Node >= 18 (uses global fetch when GITHUB_TOKEN is set).
+// Portrait levels come from data/portrait.json (precomputed from his photo,
+// downsampled here to a 40x40 grid); stats/languages/streak come from the
+// GitHub GraphQL API when a token is available, else data/fallback.json.
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const USERNAME = 'Anuragkhu';
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ASSETS_DIR = path.join(ROOT, 'assets');
-// PORTRAIT_PATH lets tests point at a dummy portrait without touching data/.
-const PORTRAIT_PATH = process.env.PORTRAIT_PATH
-  ? path.resolve(process.env.PORTRAIT_PATH)
-  : path.join(ROOT, 'data', 'portrait.json');
-const FALLBACK_PATH = path.join(ROOT, 'data', 'fallback.json');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const portrait = JSON.parse(readFileSync(join(ROOT, 'data/portrait.json'), 'utf8'));
+const fallback = JSON.parse(readFileSync(join(ROOT, 'data/fallback.json'), 'utf8'));
 
-/* ------------------------------------------------------------------ themes */
-
+// ---------- theme (guide layout colours, Anurag's purple squares) ----------
+const GREEN = '#3fb950';
 const THEMES = {
   dark: {
-    bg: '#0d0a14',
-    panel: '#171126',
-    border: '#2a2145',
-    text: '#ece7fa',
-    muted: '#a79cc4',
-    accent: '#a78bfa',
-    levels: ['#1f1836', '#3b2a63', '#5b3ea8', '#7c5cd6', '#c4b0ff'],
-    threeJs: '#e6e1f5',
+    card: '#0d1117', border: '#30363d', tile: '#161b22', tileBorder: '#30363d',
+    text: '#e6edf3', muted: '#8b949e', faint: '#6e7681',
+    ramp: ['#1f1836', '#3b2a6b', '#5b3ea8', '#8b6fe8', '#c4b0ff'],
   },
   light: {
-    bg: '#ffffff',
-    panel: '#f6f2fd',
-    border: '#e2d9f5',
-    text: '#241b3a',
-    muted: '#6b6285',
-    accent: '#6d3fd4',
-    levels: ['#eae4f7', '#c9b6f2', '#9a7ede', '#7c5cd6', '#4c2a9e'],
-    threeJs: '#241b3a',
+    card: '#ffffff', border: '#d1d9e0', tile: '#f6f8fa', tileBorder: '#d1d9e0',
+    text: '#1f2328', muted: '#59636e', faint: '#818c98',
+    ramp: ['#ece7f7', '#cdbcf5', '#a58ae6', '#7c5cd6', '#5b3ea8'],
   },
 };
+const SANS = "system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
+const MONO = "ui-monospace,'SF Mono',Menlo,Consolas,monospace";
+const W = 880, PAD = 24;          // profile width, card internal padding
+const SQ = 12, GAP = 3, PITCH = SQ + GAP, RAD = 2; // base contribution square
 
-const FONT =
-  "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace";
+// ---------- animation ----------
+// Every card loops build -> hold -> clear -> rebuild with its own duration.
+// Elements share keyframes (percentages of the card's loop) and stagger via
+// delay classes d0..d80 (0.1s steps), so the wave timing is precise while
+// the CSS stays small. Clear starts at 82% of the loop for every element;
+// build delays are kept well under that so the finished card holds.
+const KEYFRAMES = {
+  pop:   '0%{opacity:0;transform:scale(0)}5%{opacity:1;transform:scale(1.18)}8%{opacity:1;transform:scale(1)}82%{opacity:1;transform:scale(1)}90%{opacity:0;transform:scale(0)}100%{opacity:0;transform:scale(0)}',
+  fade:  '0%{opacity:0}6%{opacity:1}82%{opacity:1}90%{opacity:0}100%{opacity:0}',
+  rise:  '0%{opacity:0;transform:translateY(10px)}7%{opacity:1;transform:translateY(0)}82%{opacity:1;transform:translateY(0)}90%{opacity:0;transform:translateY(-6px)}100%{opacity:0;transform:translateY(-6px)}',
+  slide: '0%{opacity:0;transform:translateX(-16px)}7%{opacity:1;transform:translateX(0)}82%{opacity:1;transform:translateX(0)}90%{opacity:0;transform:translateX(10px)}100%{opacity:0;transform:translateX(10px)}',
+  drop:  '0%{opacity:0;transform:translateY(-42px)}6%{opacity:1;transform:translateY(3px)}8.5%{opacity:1;transform:translateY(0)}82%{opacity:1;transform:translateY(0)}90%{opacity:0;transform:translateY(12px)}100%{opacity:0;transform:translateY(12px)}',
+  flip:  '0%{opacity:0;transform:rotateY(90deg) scale(.92)}8%{opacity:1;transform:rotateY(0deg) scale(1)}82%{opacity:1;transform:rotateY(0deg) scale(1)}90%{opacity:0;transform:rotateY(-90deg) scale(.92)}100%{opacity:0;transform:rotateY(-90deg) scale(.92)}',
+  pulse: '0%{transform:scale(1)}4%{transform:scale(1.045)}8%{transform:scale(1)}12%{transform:scale(1.045)}16%{transform:scale(1)}82%{transform:scale(1)}90%{transform:scale(.96)}100%{transform:scale(1)}',
+  twinkle: '0%{opacity:.25}10%{opacity:1}20%{opacity:.35}30%{opacity:.95}40%{opacity:.4}55%{opacity:1}70%{opacity:.45}82%{opacity:.9}90%{opacity:0}100%{opacity:0}',
+  ghost: '0%{opacity:0}8%{opacity:.92}34%{opacity:.92}48%{opacity:.13}82%{opacity:.13}90%{opacity:0}100%{opacity:0}',
+  blink: '0%{opacity:0}30%{opacity:0}34%{opacity:1}40%{opacity:1}44%{opacity:0}50%{opacity:0}54%{opacity:1}60%{opacity:1}64%{opacity:0}70%{opacity:0}74%{opacity:1}80%{opacity:1}84%{opacity:0}100%{opacity:0}',
+};
+const TRANSFORMED = ['pop', 'flip', 'pulse'];
 
-/* ----------------------------------------------------------------- helpers */
+function cssFor(duration, kinds, extra = '') {
+  let css = '';
+  for (const k of kinds) {
+    css += `@keyframes ${k}{${KEYFRAMES[k]}}.${k}{animation:${k} ${duration}s infinite both}`;
+    if (TRANSFORMED.includes(k)) css += `.${k}{transform-box:fill-box;transform-origin:center}`;
+  }
+  for (let i = 1; i <= 80; i++) css += `.d${i}{animation-delay:${(i / 10).toFixed(1)}s}`;
+  css += extra;
+  css += `@media (prefers-reduced-motion:reduce){*{animation:none!important}}`;
+  return css;
+}
+// class string for an animated element: kind + delay bucket
+const A = (kind, delay) => delay > 0.04 ? `${kind} d${Math.min(80, Math.round(delay * 10))}` : kind;
 
-const r1 = (n) => Math.round(n * 10) / 10; // coords: 1 decimal keeps files small
-const delay = (s) => `animation-delay:${Math.round(s * 100) / 100}s`;
-const esc = (s) =>
-  String(s)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const f1 = (n) => Math.round(n * 10) / 10;
 
-// mulberry32: tiny seeded RNG so "random" square fields are identical on
-// every run with the same data (clean git diffs in Actions).
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+function svg(w, h, t, duration, kinds, body, label, extraCss = '') {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}"><style>${cssFor(duration, kinds, extraCss)}text{font-family:${SANS}}.mono{font-family:${MONO}}</style><rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="12" fill="${t.card}" stroke="${t.border}"/>${body}</svg>\n`;
 }
 
-const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-function mix(a, b, t) {
-  const [ar, ag, ab] = hexRgb(a);
-  const [br, bg, bb] = hexRgb(b);
-  const c = (x, y) => Math.round(x + (y - x) * t).toString(16).padStart(2, '0');
-  return `#${c(ar, br)}${c(ag, bg)}${c(ab, bb)}`;
-}
-// Colour at position t (0..1) along the theme's L0..L4 square ramp.
-function ramp(theme, t) {
-  const clamped = Math.min(1, Math.max(0, t));
-  const pos = clamped * (theme.levels.length - 1);
-  const i = Math.min(theme.levels.length - 2, Math.floor(pos));
-  return mix(theme.levels[i], theme.levels[i + 1], pos - i);
+// section header: small purple square + bold name + grey mono command
+function sectionHead(t, name, cmd, x = PAD, y = PAD + 16) {
+  return `<g class="${A('rise', 0)}"><rect x="${x}" y="${y - 11}" width="11" height="11" rx="${RAD}" fill="${t.ramp[4]}"/>` +
+    `<text x="${x + 20}" y="${y}" font-size="17" font-weight="700" fill="${t.text}">${esc(name)}</text>` +
+    `<text class="mono" x="${x + 20 + name.length * 10.6 + 12}" y="${y}" font-size="13" fill="${t.muted}">${esc(cmd)}</text></g>`;
 }
 
-const fmt = (n) => Math.max(0, Math.round(n || 0)).toLocaleString('en-US');
+// one contribution square (12px, radius 2) unless sized otherwise
+const sq = (x, y, fill, c = '', s = SQ, extra = '') =>
+  `<rect ${c ? `class="${c}" ` : ''}x="${f1(x)}" y="${f1(y)}" width="${s}" height="${s}" rx="${s === SQ ? RAD : f1(s * 0.22)}" fill="${fill}" ${extra}/>`;
 
-/* ------------------------------------------------------------- SVG building */
-
-// One contribution square. `cls` picks the animation flavour (see styleFor).
-function sq(x, y, size, fill, d = 0, cls = 'pop', rx = 2, extra = '') {
-  return `<rect class="${cls}" style="${delay(d)}" x="${r1(x)}" y="${r1(y)}" width="${r1(size)}" height="${r1(size)}" rx="${r1(rx)}" fill="${fill}"${extra}/>`;
-}
-
-function text(x, y, content, { cls = 't', size = 14, weight = 400, anchor = 'start', d = 0, anim = 'slide', spacing = 0 } = {}) {
-  const ls = spacing ? ` letter-spacing="${spacing}"` : '';
-  return `<text class="${anim} ${cls}" style="${delay(d)}" x="${r1(x)}" y="${r1(y)}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}"${ls}>${esc(content)}</text>`;
-}
-
-// Animation system: every element's base (no-animation) state is its final
-// visible state, so static renderers still show a finished card. The loop is
-// build (pop in by ~6% of the cycle, staggered by per-element delay) -> hold
-// -> clear (88%-96%) -> rebuild. With fill-mode both, the delay also shifts
-// the clear phase, producing a clearing wave — intended.
-function styleFor(theme, cycle) {
-  const anim = (name) => `animation:${name} ${cycle}s ease-in-out infinite both`;
-  return `<style>
-text{font-family:${FONT}}
-.t{fill:${theme.text}}.m{fill:${theme.muted}}.a{fill:${theme.accent}}
-.pop{transform-box:fill-box;transform-origin:center;${anim('pop')}}
-.slide{${anim('slide')}}
-.flip{transform-box:fill-box;transform-origin:center;${anim('flip')}}
-.drop{transform-box:fill-box;transform-origin:center;${anim('drop')}}
-.field{transform-box:fill-box;transform-origin:center;${anim('field')}}
-.pulse{${anim('pulse')}}
-@keyframes pop{0%{opacity:0;transform:scale(.3)}4%{opacity:1;transform:scale(1.15)}6%{opacity:1;transform:scale(1)}88%{opacity:1;transform:scale(1)}96%,100%{opacity:0;transform:scale(.3)}}
-@keyframes slide{0%{opacity:0;transform:translateX(-14px)}6%{opacity:1;transform:translateX(0)}88%{opacity:1;transform:translateX(0)}96%,100%{opacity:0;transform:translateX(10px)}}
-@keyframes flip{0%{opacity:0;transform:perspective(600px) rotateX(90deg)}6%{opacity:1;transform:perspective(600px) rotateX(0deg)}88%{opacity:1;transform:perspective(600px) rotateX(0deg)}96%,100%{opacity:0;transform:perspective(600px) rotateX(-90deg)}}
-@keyframes drop{0%{opacity:0;transform:translateY(-26px)}6%{opacity:1;transform:translateY(0)}88%{opacity:1;transform:translateY(0)}96%,100%{opacity:0;transform:translateY(14px)}}
-@keyframes field{0%,12%{opacity:var(--o,.3);transform:scale(1)}30%,88%{opacity:0;transform:scale(.4)}96%,100%{opacity:var(--o,.3);transform:scale(1)}}
-@keyframes pulse{0%{opacity:0}6%{opacity:.9}30%{opacity:.35}45%{opacity:.9}60%{opacity:.35}75%{opacity:.9}88%{opacity:.9}96%,100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
-</style>`;
-}
-
-function svgCard(theme, width, height, cycle, title, body) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}">
-<title>${esc(title)}</title>
-${styleFor(theme, cycle)}
-<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="16" fill="${theme.bg}" stroke="${theme.border}"/>
-${body}
-</svg>
-`;
-}
-
-// Small section heading: three squares + letterspaced mono label.
-function sectionTitle(theme, x, y, label) {
-  const squares = [1, 2, 3]
-    .map((level, i) => sq(x + i * 13, y - 10, 10, theme.levels[level], i * 0.08))
-    .join('');
-  return squares + text(x + 48, y, label, { cls: 'm', size: 13, weight: 700, spacing: 3, d: 0.15 });
-}
-
-/* ------------------------------------------------------------------- header */
-
-// 5x7 pixel glyphs for the name, drawn with contribution squares.
-const GLYPHS = {
+// ---------- header (~240px, 8s loop) ----------
+const FONT = {
   A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
   N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
   U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
   R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
-  G: ['01110', '10001', '10000', '10111', '10001', '10001', '01110'],
+  G: ['01110', '10001', '10000', '10111', '10001', '10001', '01111'],
 };
 
-function header(theme, portrait) {
-  const parts = [];
-
-  // Portrait: 40x40 grid, cell 6 + gap 1.6 = 302.4px. Brightness is mapped
-  // onto the purple ramp in 9 steps; in the light theme the ramp runs
-  // light->dark, so bright pixels become dark ink and the face still reads.
-  const px = 24;
-  const py = 9;
-  const cell = 6;
-  const pitch = 7.6;
-  for (let row = 0; row < portrait.height; row++) {
-    for (let col = 0; col < portrait.width; col++) {
-      const b = portrait.cells[row * portrait.width + col] ?? 0;
-      const stepped = Math.round(Math.min(1, Math.max(0, b)) * 8) / 8;
-      // Diagonal build wave across the face.
-      const d = ((row + col) / (portrait.width + portrait.height - 2)) * 1.8;
-      parts.push(
-        sq(px + col * pitch, py + row * pitch, cell, ramp(theme, stepped), d, 'pop', 1.2),
-      );
+// downsample portrait levels to a 40x40 grid (area average)
+function portrait40() {
+  const n = portrait.size, out = [];
+  for (let y = 0; y < 40; y++) {
+    const row = [];
+    for (let x = 0; x < 40; x++) {
+      let sum = 0, count = 0;
+      const y0 = Math.floor(y * n / 40), y1 = Math.max(y0 + 1, Math.floor((y + 1) * n / 40));
+      const x0 = Math.floor(x * n / 40), x1 = Math.max(x0 + 1, Math.floor((x + 1) * n / 40));
+      for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { sum += portrait.levels[yy][xx]; count++; }
+      row.push(Math.round(sum / count));
     }
+    out.push(row);
+  }
+  return out;
+}
+
+function header(t) {
+  const H = 240, DUR = 8;
+  // portrait: 40x40 squares, pop in scale-from-0, wave sweeping L->R
+  const levels = portrait40();
+  const pp = 4.8, ps = 4.1, px = PAD, py = PAD; // 40*4.8 = 192px block
+  let body = '';
+  for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
+    body += sq(px + x * pp, py + y * pp, t.ramp[levels[y][x]],
+      A('pop', 0.1 + x * 0.04 + y * 0.004), ps);
   }
 
-  // Name in square pixel-letters, right of the portrait.
+  // name: starts as a random contribution graph, correct squares light up
+  // letter by letter, blinking square cursor after it
   const name = 'ANURAG';
-  const nCell = 9;
-  const nPitch = 12; // cell 9 + gap 3
-  const letterW = 5 * nPitch - 3;
-  const letterGap = 15;
-  const nameW = name.length * letterW + (name.length - 1) * letterGap;
-  const areaX = 350;
-  const areaW = 860 - areaX - 28;
-  const nameX = areaX + (areaW - nameW) / 2;
-  const nameY = 72;
-  const centreX = areaX + areaW / 2;
-
-  // Faint random-square field behind/around the letters. It starts visible,
-  // fades out as the letters pop in column by column, stays gone through the
-  // hold, and returns during the clear phase so the loop restarts cleanly
-  // (see the `field` keyframes — the reverse of `pop`).
-  const rng = mulberry32(0xa17a6);
-  const fieldCols = Math.floor((areaW + 24) / nPitch);
-  const fieldRows = 10;
-  const fieldX = centreX - (fieldCols * nPitch - 3) / 2;
-  const fieldY = nameY - nPitch;
-  for (let row = 0; row < fieldRows; row++) {
-    for (let col = 0; col < fieldCols; col++) {
-      if (rng() > 0.34) continue;
-      const level = 1 + Math.floor(rng() * 2); // L1 or L2, kept faint
-      const opacity = r1(0.16 + rng() * 0.34);
-      parts.push(
-        // opacity="0" is the base state: with animations off (reduced motion
-        // or a static renderer) the field stays gone and the name is clean.
-        `<rect class="field" style="--o:${opacity}" opacity="0" x="${r1(fieldX + col * nPitch)}" y="${r1(fieldY + row * nPitch)}" width="${nCell}" height="${nCell}" rx="2" fill="${theme.levels[level]}"/>`,
-      );
-    }
-  }
-
-  // Letters light up column by column across the whole name.
+  const cols = name.length * 6 - 1, rows = 7;
+  const nx = 252, ny = 34;
+  const lit = new Set();
   [...name].forEach((ch, li) => {
-    const glyph = GLYPHS[ch];
-    const lx = nameX + li * (letterW + letterGap);
-    glyph.forEach((rowBits, row) => {
-      [...rowBits].forEach((bit, col) => {
-        if (bit !== '1') return;
-        const globalCol = li * 6 + col;
-        const d = 0.3 + globalCol * 0.055 + row * 0.012;
-        const t = 0.55 + 0.45 * (globalCol / (name.length * 6 - 2));
-        parts.push(sq(lx + col * nPitch, nameY + row * nPitch, nCell, ramp(theme, t), d));
-      });
-    });
+    FONT[ch].forEach((row, ry) => [...row].forEach((bit, rx) => {
+      if (bit === '1') lit.add(`${li * 6 + rx},${ry}`);
+    }));
   });
-
-  parts.push(
-    text(centreX, 192, 'I build bots, desktop apps & animated websites', {
-      size: 14.5,
-      anchor: 'middle',
-      d: 1.7,
-    }),
-  );
-
-  // Divider: a row of contribution squares, brightest in the middle.
-  const divCount = 24;
-  const divW = divCount * 13 - 3;
-  for (let i = 0; i < divCount; i++) {
-    const t = 1 - Math.abs(i - (divCount - 1) / 2) / ((divCount - 1) / 2);
-    parts.push(
-      sq(centreX - divW / 2 + i * 13, 212, 10, ramp(theme, 0.25 + 0.75 * t), 1.9 + i * 0.04),
-    );
+  const rand = rng(20261215);
+  let ghost = '', letters = '';
+  for (let ry = 0; ry < rows; ry++) for (let rx = 0; rx < cols; rx++) {
+    const x = nx + rx * PITCH, y = ny + ry * PITCH;
+    if (lit.has(`${rx},${ry}`)) {
+      const letter = Math.floor(rx / 6), inLetter = rx % 6;
+      letters += sq(x, y, t.ramp[4], A('pop', 0.7 + letter * 0.3 + inLetter * 0.035));
+    } else {
+      const v = rand();
+      ghost += sq(x, y, t.ramp[v < 0.45 ? 0 : v < 0.72 ? 1 : 2]);
+    }
   }
+  body += `<g class="ghost" opacity="0.13">${ghost}</g>${letters}`;
+  // blinking square cursor just after the name, baseline row
+  body += sq(nx + cols * PITCH + 6, ny + (rows - 1) * PITCH, t.ramp[4], 'blink', SQ, 'opacity="0"');
 
-  parts.push(
-    text(centreX, 252, `github.com/${USERNAME}`, {
-      cls: 'm',
-      size: 13,
-      anchor: 'middle',
-      d: 2.3,
-    }),
-  );
-
-  return svgCard(theme, 860, 320, 14, 'Anurag — I build bots, desktop apps and animated websites', parts.join('\n'));
+  const subY = ny + rows * PITCH + 34; // 173
+  body += `<g class="${A('fade', 2.7)}">` +
+    `<text x="${nx}" y="${subY}" font-size="15" font-weight="700" fill="${t.text}">Full stack developer who builds bots, desktop apps &amp; animated websites</text></g>`;
+  body += `<g class="${A('fade', 3.0)}">` +
+    sq(nx, subY + 14, t.ramp[4], '', 10) +
+    `<text x="${nx + 18}" y="${subY + 24}" font-size="14" fill="${t.muted}">Uttarakhand, India</text></g>`;
+  // square social icons slide in, right of the location line
+  const icons = [['github', 0], ['discord', 1]];
+  icons.forEach(([kind, i]) => {
+    const ix = nx + 196 + i * 40, iy = subY + 6;
+    body += `<g class="${A('slide', 3.2 + i * 0.25)}">` +
+      `<rect x="${ix}" y="${iy}" width="30" height="30" rx="7" fill="${t.tile}" stroke="${t.tileBorder}"/>` +
+      `<g transform="translate(${ix + 15} ${iy + 15}) scale(0.62)">${LOGOS[kind](t)}</g></g>`;
+  });
+  return svg(W, H, t, DUR, ['pop', 'fade', 'slide', 'ghost', 'blink'], body,
+    'Anurag — full stack developer who builds bots, desktop apps and animated websites, Uttarakhand, India');
 }
 
-/* -------------------------------------------------------------------- about */
-
-const ABOUT_LINES = [
-  { hash: 'a3f9c1e', ref: '(HEAD -> main) ', date: '2026-12', msg: 'Emilia — Discord bot: music, family, leveling, dashboard' },
-  { hash: '7b21d04', ref: '', date: '2026-12', msg: 'App Locker & Screen Recorder — Windows desktop apps in C#' },
-  { hash: 'c84e6a2', ref: '', date: '2026-11', msg: 'Animated websites & dashboards — React, Three.js, motion-first UI' },
-  { hash: '51f0b9d', ref: '', date: '2026-10', msg: 'RO water delivery — customer app, employee app & owner admin panel' },
-  { hash: '9d3a771', ref: '', date: '2026-09', msg: "Anime lyric edits — beat-cut, 60fps, lyrics in the song's language" },
-  { hash: '0000001', ref: '', date: '2025-01', msg: 'init: first commit — started building for the web' },
-];
-
-function about(theme) {
-  const parts = [];
-  // Terminal title bar.
-  parts.push(
-    `<rect class="slide" style="${delay(0)}" x="1" y="1" width="858" height="44" rx="16" fill="${theme.panel}"/>`,
-    `<rect x="1" y="30" width="858" height="15" fill="${theme.panel}"/>`,
-  );
-  [2, 3, 4].forEach((level, i) => {
-    parts.push(
-      `<circle class="pop" style="${delay(0.1 + i * 0.1)}" cx="${34 + i * 22}" cy="23" r="6" fill="${theme.levels[level]}"/>`,
-    );
+// ---------- about (10s loop) ----------
+function about(t) {
+  const DUR = 10, H = 296;
+  const commits = [
+    ['a41f9c2', '(HEAD -> main)', 'shipping Emilia, a Discord bot with music, family system & dashboard', 'today'],
+    ['7d03be8', '', 'built App Locker & Screen Recorder, Windows apps people actually use', 'this week'],
+    ['c98d1a4', '', 'animated websites with Three.js, GSAP-style motion and liquid glass', 'last week'],
+    ['52e77f0', '', 'RO water delivery system — customer app, employee app, owner panel', 'Nov 2026'],
+    ['b60c3d9', '', 'anime lyric edits, beat-cut at 60fps with background-absorbing text', 'Nov 2026'],
+    ['09a51e6', '', 'init: full stack developer, Uttarakhand', '2026'],
+  ];
+  let body = sectionHead(t, 'about', 'git log --graph');
+  const x = PAD + 18, top = 88, step = 36;
+  const lineTop = top - 6, lineH = step * (commits.length - 1) + 12;
+  // branch line draws downward in sync with the lines appearing,
+  // a small square travels down it
+  const drawCss =
+    `@keyframes draw{0%{transform:scaleY(0);opacity:1}30%{transform:scaleY(1);opacity:1}82%{transform:scaleY(1);opacity:1}90%{opacity:0}100%{transform:scaleY(0);opacity:0}}` +
+    `.draw{animation:draw ${DUR}s .3s infinite both;transform-origin:top;transform-box:fill-box}` +
+    `@keyframes travel{0%{transform:translateY(0);opacity:0}3%{opacity:1}30%{transform:translateY(${lineH - 10}px);opacity:1}36%{opacity:0}100%{transform:translateY(${lineH - 10}px);opacity:0}}` +
+    `.travel{animation:travel ${DUR}s .3s infinite both}`;
+  body += `<rect class="draw" x="${x - 1}" y="${lineTop}" width="2" height="${lineH}" fill="${GREEN}"/>`;
+  body += sq(x - 5, lineTop, GREEN, 'travel', 10, 'opacity="0"');
+  commits.forEach(([hash, head, msg, date], i) => {
+    const y = top + i * step, d = 0.4 + i * 0.5;
+    body += sq(x - 6, y - 6, i === 0 ? t.card : GREEN, A('pop', d), SQ,
+      i === 0 ? `stroke="${GREEN}" stroke-width="2.5"` : '');
+    let tx = x + 26;
+    let line = `<text class="mono" x="${tx}" y="${y + 4.5}" font-size="13" fill="${t.muted}">${hash}</text>`;
+    tx += 66;
+    if (head) {
+      line += `<text class="mono" x="${tx}" y="${y + 4.5}" font-size="13" font-weight="700" fill="${GREEN}">${esc(head)}</text>`;
+      tx += head.length * 7.9 + 10;
+    }
+    line += `<text x="${tx}" y="${y + 4.5}" font-size="14.5" fill="${t.text}">${esc(msg)}</text>`;
+    line += `<text class="mono" x="${W - PAD}" y="${y + 4.5}" font-size="12" text-anchor="end" fill="${t.faint}">${date}</text>`;
+    body += `<g class="${A('rise', d)}">${line}</g>`;
   });
-  parts.push(text(112, 28, '~/anurag — git log', { cls: 'm', size: 13, d: 0.25 }));
-
-  const x = 36;
-  let y = 92;
-  parts.push(
-    `<text class="slide" style="${delay(0.35)}" x="${x}" y="${y}" font-size="13.5"><tspan class="a" font-weight="700">$</tspan><tspan class="t"> git log --graph --oneline --all</tspan></text>`,
-  );
-  ABOUT_LINES.forEach((line, i) => {
-    y += 31;
-    const d = 0.6 + i * 0.3;
-    parts.push(
-      `<text class="slide" style="${delay(d)}" x="${x}" y="${y}" font-size="13">` +
-        `<tspan class="a" font-weight="700">* </tspan>` +
-        `<tspan class="a">${esc(line.hash)}</tspan>` +
-        (line.ref ? `<tspan class="m"> ${esc(line.ref.trim())}</tspan>` : '') +
-        `<tspan class="m"> ${esc(line.date)} · </tspan>` +
-        `<tspan class="t">${esc(line.msg)}</tspan></text>`,
-    );
-  });
-
-  return svgCard(theme, 860, 300, 14, 'About Anurag — git log of projects', parts.join('\n'));
+  return svg(W, H, t, DUR, ['pop', 'rise'], body,
+    'About Anurag — a git log of projects: Emilia Discord bot, Windows desktop apps, animated websites, an RO water delivery system and anime lyric edits',
+    drawCss);
 }
 
-/* -------------------------------------------------------------------- stack */
-
+// ---------- stack (8s loop) ----------
+const LOGOS = {
+  js: () => `<rect x="-19" y="-19" width="38" height="38" rx="6" fill="#f7df1e"/><text x="14" y="14" font-size="17" font-weight="800" text-anchor="end" fill="#111">JS</text>`,
+  ts: () => `<rect x="-19" y="-19" width="38" height="38" rx="6" fill="#3178c6"/><text x="14" y="14" font-size="17" font-weight="800" text-anchor="end" fill="#fff">TS</text>`,
+  react: () => `<g fill="none" stroke="#61dafb" stroke-width="2.4"><ellipse rx="19" ry="7.6"/><ellipse rx="19" ry="7.6" transform="rotate(60)"/><ellipse rx="19" ry="7.6" transform="rotate(120)"/></g><circle r="3.6" fill="#61dafb"/>`,
+  next: (t) => `<circle r="18" fill="${t.text}"/><path d="M-8 10V-10l16 20V-10" fill="none" stroke="${t.card}" stroke-width="3.4" stroke-linejoin="round"/>`,
+  node: () => `<path d="M0-20 17-10v20L0 20-17 10V-10z" fill="none" stroke="#5fa04e" stroke-width="3"/><circle r="4" fill="#5fa04e"/>`,
+  python: () => `<rect x="-17" y="-19" width="24" height="24" rx="7" fill="#3776ab"/><rect x="-7" y="-5" width="24" height="24" rx="7" fill="#ffd343"/><circle cx="-9" cy="-12" r="2.6" fill="#fff"/><circle cx="9" cy="12" r="2.6" fill="#fff"/>`,
+  csharp: () => `<path d="M0-20 17-10v20L0 20-17 10V-10z" fill="#7b4bb7"/><text y="6" font-size="15" font-weight="800" text-anchor="middle" fill="#fff">C#</text>`,
+  three: (t) => `<path d="M0-18 17 13H-17z" fill="none" stroke="${t.text}" stroke-width="2.6" stroke-linejoin="round"/><path d="M0-18v31M-17 13 0-2l17 15" fill="none" stroke="${t.text}" stroke-width="1.6"/>`,
+  discord: () => `<path d="M-15-13h30l5 20c-4 4-9 6-13 7l-2-4h-10l-2 4c-4-1-9-3-13-7z" fill="#5865f2"/><circle cx="-8" cy="1" r="3.2" fill="#fff"/><circle cx="8" cy="1" r="3.2" fill="#fff"/>`,
+  html: () => `<path d="M-15-18h30l-3 33-12 4-12-4z" fill="#e34f26"/><text y="11" font-size="21" font-weight="800" text-anchor="middle" fill="#fff">5</text>`,
+  css: () => `<path d="M-15-18h30l-3 33-12 4-12-4z" fill="#1572b6"/><text y="11" font-size="21" font-weight="800" text-anchor="middle" fill="#fff">3</text>`,
+  tailwind: () => `<path d="M-20 4c4-9 10-12 16-8 4 2.6 5 6 9 7 5 1.2 10-1.4 15-7-1 8-5 13-11 14-5 .8-8-2-11-5-3.4-3.4-8-4-13 1-2 2-3.4 1.6-5-2z" fill="#38bdf8" transform="translate(0,-4)"/><path d="M-20 16c4-9 10-12 16-8 4 2.6 5 6 9 7 5 1.2 10-1.4 15-7-1 8-5 13-11 14-5 .8-8-2-11-5-3.4-3.4-8-4-13 1-2 2-3.4 1.6-5-2z" fill="#38bdf8" opacity=".55" transform="translate(0,-4)"/>`,
+  vite: () => `<path d="M-19-16 0 19 19-16 8-16 0 2-8-16z" fill="#7c5cff"/><path d="M3-19-7 3h6l-3 13L8-6H2z" fill="#ffd343"/>`,
+  git: () => `<rect x="-15" y="-15" width="30" height="30" rx="5" transform="rotate(45)" fill="#f05033"/><g stroke="#fff" stroke-width="2.6" fill="#fff"><path d="M-8 9V-3a6 6 0 0 1 6-6h4" fill="none"/><circle cx="-8" cy="11" r="3"/><circle cx="-8" cy="-3" r="3"/><circle cx="6" cy="-9" r="3"/></g>`,
+  github: (t) => `<circle r="18" fill="${t.text}"/><path d="M-11-9-13-17l7 4M11-9l2-8-7 4" fill="${t.text}"/><circle cx="-6" cy="-1" r="2.4" fill="${t.card}"/><circle cx="6" cy="-1" r="2.4" fill="${t.card}"/><path d="M-5 8c2 2 8 2 10 0" fill="none" stroke="${t.card}" stroke-width="2.4" stroke-linecap="round"/>`,
+  vscode: () => `<path d="M13-19 4-13-14 1l9 6-9 6 18 14 9-6V-13z" fill="#23a9f2"/><path d="M4-13v26l9 6V-19z" fill="#1477b8"/><path d="M-14 1l9 6V-5z" fill="#0e5a8a"/>`,
+};
 const STACK = [
-  { glyph: 'JS', label: 'JavaScript', color: '#f7df1e' },
-  { glyph: 'TS', label: 'TypeScript', color: '#3178c6' },
-  { glyph: 'Re', label: 'React', color: '#61dafb' },
-  { glyph: 'No', label: 'Node.js', color: '#5fa04e' },
-  { glyph: 'Py', label: 'Python', color: '#ffd43b' },
-  { glyph: 'C#', label: 'C#', color: '#9b4f96' },
-  { glyph: '3D', label: 'Three.js', color: null }, // theme-dependent, see below
-  { glyph: 'D.js', label: 'Discord.js', color: '#5865f2' },
+  ['JavaScript', 'js'], ['TypeScript', 'ts'], ['React', 'react'], ['Next.js', 'next'],
+  ['Node.js', 'node'], ['Python', 'python'], ['C#', 'csharp'], ['Three.js', 'three'],
+  ['Discord.js', 'discord'], ['HTML5', 'html'], ['CSS3', 'css'], ['Tailwind', 'tailwind'],
+  ['Vite', 'vite'], ['Git', 'git'], ['GitHub', 'github'], ['VS Code', 'vscode'],
 ];
 
-function stack(theme) {
-  const parts = [sectionTitle(theme, 36, 46, 'STACK')];
-  const margin = 36;
-  const gap = 16;
-  const blockW = (860 - margin * 2 - gap * 3) / 4; // 185
-  const blockH = 82;
-  const rng = mulberry32(0x57ac);
-
-  STACK.forEach((item, i) => {
-    const col = i % 4;
-    const row = Math.floor(i / 4);
-    const x = margin + col * (blockW + gap);
-    const y = 66 + row * (blockH + gap);
-    const d = 0.25 + i * 0.16;
-    const color = item.color ?? theme.threeJs;
-    const glyphSize = item.glyph.length > 2 ? 23 : 28;
-    // Mini row of 5 squares, seeded levels, bottom-right of the block.
-    let mini = '';
-    for (let s = 0; s < 5; s++) {
-      const level = 1 + Math.floor(rng() * 4);
-      mini += sq(x + blockW - 18 - (5 - s) * 13 + 3, y + blockH - 24, 10, theme.levels[level], d + 0.25 + s * 0.06);
-    }
-    parts.push(
-      `<g class="flip" style="${delay(d)}">` +
-        `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(blockW)}" height="${blockH}" rx="12" fill="${theme.panel}" stroke="${theme.border}"/>` +
-        `<text x="${r1(x + 18)}" y="${r1(y + 42)}" font-size="${glyphSize}" font-weight="700" fill="${color}">${esc(item.glyph)}</text>` +
-        `<text class="t" x="${r1(x + 18)}" y="${r1(y + 64)}" font-size="14">${esc(item.label)}</text>` +
-        `</g>` +
-        mini,
-    );
+function stack(t) {
+  const DUR = 8, H = 300;
+  const gap = 12, tw = (W - PAD * 2 - gap * 7) / 8, th = 98, y0 = 68;
+  let body = sectionHead(t, 'stack', 'ls ~/stack | wc -l  16');
+  STACK.forEach(([name, key], i) => {
+    const col = i % 8, row = Math.floor(i / 8);
+    const x = PAD + col * (tw + gap), y = y0 + row * (th + 12);
+    body += `<g class="${A('flip', 0.25 + i * 0.17)}">` +
+      `<rect x="${f1(x)}" y="${y}" width="${f1(tw)}" height="${th}" rx="12" fill="${t.tile}" stroke="${t.tileBorder}"/>` +
+      `<g transform="translate(${f1(x + tw / 2)} ${y + 39})">${LOGOS[key](t)}</g>` +
+      `<text x="${f1(x + tw / 2)}" y="${y + 81}" font-size="12.5" font-weight="600" text-anchor="middle" fill="${t.text}">${name}</text></g>`;
   });
-
-  return svgCard(theme, 860, 280, 12, 'Tech stack', parts.join('\n'));
+  return svg(W, H, t, DUR, ['flip', 'rise'], body,
+    'Tech stack: ' + STACK.map(s => s[0]).join(', '));
 }
 
-/* -------------------------------------------------------------------- stats */
-
-// Tower height from a count: log-scaled so 0 still shows a deliberate
-// 2-square stub and big numbers cap at 10.
-const towerHeight = (value) =>
-  Math.min(10, Math.max(2, Math.round(2 + (Math.log10(Math.max(0, value) + 1) / 3) * 8)));
-
-function stats(theme, data) {
-  const parts = [sectionTitle(theme, 36, 42, 'STATS')];
-  const towers = [
-    ['Commits', data.stats.commits],
-    ['Pull Requests', data.stats.prs],
-    ['Issues', data.stats.issues],
-    ['Stars', data.stats.stars],
-    ['Repos', data.stats.repos],
+// ---------- stats (8s loop) ----------
+function stats(t, data) {
+  const DUR = 8, H = 316;
+  const items = [
+    ['commits', data.commits], ['pull requests', data.prs], ['issues', data.issues],
+    ['stars', data.stars], ['repos', data.repos],
   ];
-  const cell = 14;
-  const pitch = 18; // cell 14 + gap 4
-  const baseY = 216; // bottom edge of the lowest tower square
-
-  // Baseline row of squares the towers stand on.
-  const baseCount = 60;
-  const baseW = baseCount * 13 - 3;
-  for (let i = 0; i < baseCount; i++) {
-    parts.push(sq(430 - baseW / 2 + i * 13, 222, 10, theme.levels[1], 0.1 + i * 0.012));
-  }
-
-  towers.forEach(([label, value], ti) => {
-    const cx = 140 + ti * 145;
-    const height = towerHeight(value);
-    for (let level = 0; level < height; level++) {
-      const y = baseY - cell - level * pitch;
-      // Squares drop in bottom-first so the tower stacks up.
-      const d = 0.3 + ti * 0.15 + level * 0.13;
-      parts.push(sq(cx - cell / 2, y, cell, ramp(theme, 0.3 + 0.7 * (level / 9)), d, 'drop', 3));
+  let body = sectionHead(t, 'stats', 'gh api user --jq .stats');
+  let countCss = '';
+  const base = 238, s = 15, pitch = 18;
+  items.forEach(([label, value], i) => {
+    const cx = 112 + i * 164;
+    const height = Math.max(2, Math.min(8, Math.round(Math.log10(value + 1) * 3) + (value > 0 ? 2 : 0)));
+    const t0 = 0.3 + i * 0.25;
+    for (let k = 0; k < height; k++) {
+      const lvl = k === height - 1 ? 4 : k > height - 4 ? 3 : 2;
+      body += sq(cx - s / 2, base - (k + 1) * pitch, t.ramp[lvl],
+        A('drop', t0 + k * 0.16), s);
     }
-    parts.push(
-      text(cx, 262, fmt(value), { size: 24, weight: 700, anchor: 'middle', d: 0.7 + ti * 0.15, anim: 'pop' }),
-      text(cx, 284, label.toUpperCase(), { cls: 'm', size: 11.5, anchor: 'middle', d: 0.85 + ti * 0.15, spacing: 1.5 }),
-    );
+    // number counts up in sync with the tower growing
+    const growEnd = t0 + height * 0.16 + 0.4;
+    const steps = Math.max(1, Math.min(10, value));
+    for (let k = 0; k <= steps; k++) {
+      const shown = Math.round(value * k / steps);
+      const from = (t0 + (growEnd - t0) * k / (steps + 1)) / DUR * 100;
+      const to = k === steps ? 82 : (t0 + (growEnd - t0) * (k + 1) / (steps + 1)) / DUR * 100;
+      const name = `cs${i}_${k}`;
+      countCss += `@keyframes ${name}{0%{opacity:0}${f1(Math.max(0.1, from))}%{opacity:1}${f1(to)}%{opacity:${k === steps ? 1 : 0}}${k === steps ? '90%{opacity:0}' : ''}100%{opacity:0}}` +
+        `.${name}{animation:${name} ${DUR}s infinite both}`;
+      body += `<text class="mono ${name}" x="${cx}" y="${base + 32}" font-size="20" font-weight="800" text-anchor="middle" fill="${t.text}" opacity="${k === steps ? 1 : 0}">${shown}</text>`;
+    }
+    body += `<g class="${A('fade', t0 + 0.2)}">` +
+      `<text class="mono" x="${cx}" y="${base + 54}" font-size="12" text-anchor="middle" fill="${t.muted}">${label}</text></g>`;
   });
-
-  return svgCard(theme, 860, 300, 12, 'GitHub stats', parts.join('\n'));
+  return svg(W, H, t, DUR, ['drop', 'fade', 'rise'], body,
+    'GitHub stats: commits, pull requests, issues, stars and repos', countCss);
 }
 
-/* ---------------------------------------------------------------- languages */
-
-const LANGUAGE_COLORS = {
-  JavaScript: '#f7df1e',
-  TypeScript: '#3178c6',
-  'C#': '#9b4f96',
-  Python: '#3572a5',
-  CSS: '#a074c4',
-  HTML: '#e34c26',
-  Other: '#8b949e',
+// ---------- languages (8s loop) ----------
+const LANG_COLORS = {
+  JavaScript: '#f1e05a', TypeScript: '#3178c6', 'C#': '#7b4bb7',
+  Python: '#3572A5', CSS: '#663399', HTML: '#e34c26', Shell: '#89e051',
 };
-
-// Split 100 squares between languages by share (largest-remainder method,
-// so the squares always add up to exactly 100).
-function allocateSquares(languages) {
-  const total = languages.reduce((sum, l) => sum + Math.max(0, l.percent), 0) || 1;
-  const exact = languages.map((l) => (Math.max(0, l.percent) / total) * 100);
-  const counts = exact.map(Math.floor);
-  let left = 100 - counts.reduce((a, b) => a + b, 0);
-  const byRemainder = exact
-    .map((v, i) => [v - Math.floor(v), i])
-    .sort((a, b) => b[0] - a[0]);
-  for (const [, i] of byRemainder) {
-    if (left <= 0) break;
-    counts[i]++;
-    left--;
-  }
-  return counts;
-}
-
-function languages(theme, data) {
-  const parts = [sectionTitle(theme, 36, 46, 'LANGUAGES')];
-  const langs = data.languages.length
-    ? data.languages
-    : [{ name: 'Other', percent: 100 }];
-  const counts = allocateSquares(langs);
-
-  // 100 squares = 100%: 20 x 5, cell 16 + gap 5, centred.
-  const cols = 20;
-  const cell = 16;
-  const pitch = 21;
-  const gridW = cols * pitch - 5;
-  const gridX = (860 - gridW) / 2;
-  const gridY = 66;
-  let index = 0;
+function languages(t, langs) {
+  const DUR = 8, H = 252;
+  let body = sectionHead(t, 'languages', 'gh api repos --jq .language');
+  const gx = PAD + 8, gy = 72;
+  let idx = 0;
+  const total = langs.reduce((a, l) => a + l.percent, 0) || 100;
+  const counts = langs.map((lang, li) =>
+    li === langs.length - 1 ? 100 - langs.slice(0, -1).reduce((a, l) => a + Math.round(l.percent / total * 100), 0)
+      : Math.round(lang.percent / total * 100));
   langs.forEach((lang, li) => {
-    const color = LANGUAGE_COLORS[lang.name] ?? LANGUAGE_COLORS.Other;
-    for (let n = 0; n < counts[li]; n++, index++) {
-      const col = index % cols;
-      const row = Math.floor(index / cols);
-      const d = 0.2 + (col + row) * 0.055;
-      parts.push(sq(gridX + col * pitch, gridY + row * pitch, cell, color, d, 'pop', 3));
+    const color = LANG_COLORS[lang.name] || t.ramp[4 - Math.min(li, 4)];
+    for (let k = 0; k < counts[li] && idx < 100; k++, idx++) {
+      const col = idx % 10, row = Math.floor(idx / 10);
+      body += sq(gx + col * PITCH, gy + row * PITCH, color, A('pop', 0.2 + idx * 0.022));
     }
   });
-
-  // Legend: colour chip + "Name NN%", centred as one row.
-  const labels = langs.map((lang) => {
-    const pct = lang.percent < 1 && lang.percent > 0 ? '<1' : String(Math.round(lang.percent));
-    return `${lang.name} ${pct}%`;
-  });
-  const itemW = labels.map((label) => 22 + label.length * 7.8);
-  const legendW = itemW.reduce((a, b) => a + b, 0) + (labels.length - 1) * 22;
-  let lx = (860 - legendW) / 2;
   langs.forEach((lang, li) => {
-    const color = LANGUAGE_COLORS[lang.name] ?? LANGUAGE_COLORS.Other;
-    const d = 1.1 + li * 0.14;
-    parts.push(sq(lx, 198, 12, color, d, 'pop', 3));
-    parts.push(text(lx + 20, 209, labels[li], { size: 13, d }));
-    lx += itemW[li] + 22;
+    const y = gy + 16 + li * 30;
+    const color = LANG_COLORS[lang.name] || t.ramp[4 - Math.min(li, 4)];
+    body += `<g class="${A('fade', 1.2 + li * 0.3)}">` +
+      sq(232, y - 12, color) +
+      `<text x="256" y="${y}" font-size="15.5" font-weight="700" fill="${t.text}">${esc(lang.name)}</text>` +
+      `<text class="mono" x="${W - PAD}" y="${y}" font-size="14" text-anchor="end" fill="${t.muted}">${lang.percent}%</text></g>`;
   });
-
-  return svgCard(theme, 860, 240, 12, 'Most used languages', parts.join('\n'));
+  return svg(W, H, t, DUR, ['pop', 'fade', 'rise'], body,
+    'Most used languages: ' + langs.map(l => `${l.name} ${l.percent}%`).join(', '));
 }
 
-/* ------------------------------------------------------------------- streak */
-
-function streak(theme, data) {
-  const parts = [sectionTitle(theme, 36, 46, 'CONTRIBUTIONS')];
-  const { weeks, total, current, longest, longestCells } = data.streak;
-  const cell = 11;
-  const pitch = 14.4; // cell 11 + gap 3.4
-  const gridW = 53 * pitch - 3.4;
-  const gridX = (860 - gridW) / 2;
-  const gridY = 72;
-
-  // Month labels, when the API gave us week dates (fallback has none).
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  let lastMonth = -1;
-  weeks.forEach((week, wi) => {
-    if (!week.firstDay) return;
-    const month = Number(week.firstDay.slice(5, 7)) - 1;
-    if (month !== lastMonth && wi < 50) {
-      lastMonth = month;
-      parts.push(text(gridX + wi * pitch, gridY - 8, MONTHS[month], { cls: 'm', size: 10, d: 0.2 + wi * 0.02 }));
-    }
+// ---------- streak (8s loop) ----------
+function streak(t, data) {
+  const DUR = 8, H = 262;
+  let body = sectionHead(t, 'streak', 'git log --since="1 year ago" --oneline | wc -l');
+  const weeks = data.weeks.slice(-52);
+  const gx = PAD + 4, gy = 72;
+  // longest run of contributing days, to light up in sequence
+  const flat = weeks.flat();
+  let bestStart = -1, bestLen = 0, runStart = 0, run = 0;
+  flat.forEach((c, i) => {
+    if (c > 0) { if (run === 0) runStart = i; run++; if (run > bestLen) { bestLen = run; bestStart = runStart; } }
+    else run = 0;
   });
-
-  weeks.forEach((week, wi) => {
-    week.days.forEach((day, di) => {
-      const x = gridX + wi * pitch;
-      const y = gridY + di * pitch;
-      const d = 0.2 + wi * 0.032 + di * 0.02; // wave by column
-      parts.push(sq(x, y, cell, theme.levels[day.level] ?? theme.levels[0], d, 'pop', 2.5));
-      // Longest-streak run: accent outline with a gentle pulse on top.
-      if (longestCells.has(wi * 7 + di)) {
-        parts.push(
-          `<rect class="pulse" style="${delay(d)}" x="${r1(x - 1)}" y="${r1(y - 1)}" width="${cell + 2}" height="${cell + 2}" rx="3.5" fill="none" stroke="${theme.accent}" stroke-width="1.6"/>`,
-        );
-      }
-    });
-  });
-
-  const figures = [
-    ['Total contributions', total],
-    ['Current streak', current],
-    ['Longest streak', longest],
-  ];
-  figures.forEach(([label, value], i) => {
-    const cx = 180 + i * 250;
-    parts.push(
-      text(cx, 212, fmt(value), { size: 24, weight: 700, anchor: 'middle', d: 1.2 + i * 0.18, anim: 'pop' }),
-      text(cx, 236, label, { cls: 'm', size: 12.5, anchor: 'middle', d: 1.35 + i * 0.18 }),
-    );
-  });
-
-  return svgCard(theme, 860, 260, 12, 'Contribution streak', parts.join('\n'));
-}
-
-/* ----------------------------------------------------------------- projects */
-
-const PROJECTS = {
-  'project-emilia': {
-    title: 'Emilia',
-    lines: ['Discord bot with music, family system, leveling,', 'invite tracker & web dashboard.'],
-    tags: ['Node.js', 'Discord.js', 'Lavalink'],
-    seed: 0xe111a,
-  },
-  'project-app-locker': {
-    title: 'App Locker',
-    lines: ['Windows app lock with password & pattern layers.', 'Locked apps never open unasked.'],
-    tags: ['C#', 'WinForms', 'WebView2'],
-    seed: 0xa9910,
-  },
-  'project-screen-recorder': {
-    title: 'Screen Recorder',
-    lines: ['Windows recorder with instant replay, 4K60', 'capture & global hotkeys.'],
-    tags: ['C#', 'FFmpeg', 'NVENC'],
-    seed: 0x5c2ee,
-  },
-  'project-sollie': {
-    title: 'Sollie',
-    lines: ['Multi-site dashboard with AI assistant and', 'live site management.'],
-    tags: ['React', 'TypeScript', 'AI'],
-    seed: 0x50111,
-  },
-};
-
-function projectCard(theme, project) {
-  const parts = [];
-  // Corner square-cluster decoration, top-right, seeded per project.
-  const rng = mulberry32(project.seed);
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 4; col++) {
-      if (rng() > 0.62) continue;
-      const level = 1 + Math.floor(rng() * 4);
-      parts.push(sq(424 - 28 - (4 - col) * 13 + 3, 22 + row * 13, 10, theme.levels[level], 0.5 + (col + row) * 0.07));
-    }
-  }
-  // 2x2 cluster beside the title.
-  [[3, 0, 0], [4, 1, 0], [2, 0, 1], [3, 1, 1]].forEach(([level, col, row], i) => {
-    parts.push(sq(28 + col * 13, 34 + row * 13, 10, theme.levels[level], 0.15 + i * 0.08));
-  });
-  parts.push(text(66, 54, project.title, { size: 22, weight: 700, d: 0.3 }));
-  project.lines.forEach((line, i) => {
-    parts.push(text(28, 92 + i * 24, line, { cls: 'm', size: 13.5, d: 0.55 + i * 0.18 }));
-  });
-
-  // Tag chips: small square + text inside a panel pill.
-  let tx = 28;
-  project.tags.forEach((tag, i) => {
-    const w = 40 + tag.length * 7.8;
-    const d = 0.95 + i * 0.15;
-    parts.push(
-      `<g class="slide" style="${delay(d)}">` +
-        `<rect x="${r1(tx)}" y="140" width="${r1(w)}" height="26" rx="8" fill="${theme.panel}" stroke="${theme.border}"/>` +
-        `<rect x="${r1(tx + 10)}" y="148" width="10" height="10" rx="2" fill="${theme.levels[2 + (i % 3)]}"/>` +
-        `<text class="t" x="${r1(tx + 27)}" y="157.5" font-size="12.5">${esc(tag)}</text></g>`,
-    );
-    tx += w + 10;
-  });
-
-  return svgCard(theme, 424, 190, 12, `${project.title} — ${project.lines.join(' ')}`, parts.join('\n'));
-}
-
-/* -------------------------------------------------------------------- links */
-
-const LINKS = {
-  'link-github': {
-    label: 'GitHub',
-    sub: `github.com/${USERNAME}`,
-    seed: 0x617,
-    brand: null, // purple ramp
-  },
-  'link-discord': {
-    label: 'Discord',
-    sub: 'Emilia support server',
-    seed: 0xd15c,
-    brand: '#5865f2',
-  },
-};
-
-function linkButton(theme, link) {
-  const parts = [];
-  // 3x3 squares icon cluster.
-  const rng = mulberry32(link.seed);
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      const fill = link.brand
-        ? mix(link.brand, theme.levels[4], rng() * 0.45)
-        : theme.levels[1 + Math.floor(rng() * 4)];
-      parts.push(sq(20 + col * 13, 13 + row * 13, 10, fill, 0.15 + (col + row) * 0.08));
-    }
-  }
-  parts.push(
-    text(72, 32, link.label, { size: 16, weight: 700, d: 0.4 }),
-    text(72, 51, link.sub, { cls: 'm', size: 11.5, d: 0.55 }),
-  );
-  return svgCard(theme, 260, 64, 12, link.label, parts.join('\n'));
-}
-
-/* ------------------------------------------------------------------- footer */
-
-function footer(theme) {
-  const parts = [];
-  parts.push(
-    `<text class="slide" style="${delay(0.2)}" x="36" y="44" font-size="13.5"><tspan class="a" font-weight="700">$</tspan><tspan class="t"> git push origin main</tspan></text>`,
-  );
-  // Progress bar of squares filling left to right.
-  const count = 40;
-  for (let i = 0; i < count; i++) {
-    parts.push(sq(36 + i * 18, 60, 14, ramp(theme, 0.3 + 0.7 * (i / (count - 1))), 0.5 + i * 0.045, 'pop', 3));
-  }
-  parts.push(text(824, 73, '100%', { cls: 'a', size: 13, weight: 700, anchor: 'end', d: 2.4 }));
-  parts.push(
-    `<text class="slide" style="${delay(2.6)}" x="36" y="106" font-size="13.5"><tspan class="a">Everything up-to-date.</tspan></text>`,
-    text(36, 130, 'Built from contribution squares · auto-updated daily', { cls: 'm', size: 12, d: 2.85 }),
-  );
-  return svgCard(theme, 860, 150, 12, 'Everything up-to-date', parts.join('\n'));
-}
-
-/* --------------------------------------------------------------------- data */
-
-// Honest fallbacks (data/fallback.json): the account is new, so stats and
-// streak start at zero and the towers' minimum height keeps the card looking
-// intentional. The languages fallback is Anurag's real stack mix — it is only
-// shown until the API can report actual repository language bytes.
-const DEFAULT_FALLBACK = {
-  stats: { commits: 0, prs: 0, issues: 0, stars: 0, repos: 0 },
-  languages: [
-    { name: 'JavaScript', percent: 38 },
-    { name: 'TypeScript', percent: 22 },
-    { name: 'C#', percent: 18 },
-    { name: 'Python', percent: 12 },
-    { name: 'CSS', percent: 10 },
-  ],
-  streak: { total: 0, current: 0, longest: 0, weeks: [] },
-};
-
-async function loadJson(file, label) {
-  try {
-    return JSON.parse(await readFile(file, 'utf8'));
-  } catch (err) {
-    console.warn(`warning: could not read ${label} (${err.code ?? err.message})`);
-    return null;
-  }
-}
-
-async function loadPortrait() {
-  const portrait = await loadJson(PORTRAIT_PATH, 'data/portrait.json');
-  const valid =
-    portrait &&
-    Number.isInteger(portrait.width) &&
-    Number.isInteger(portrait.height) &&
-    Array.isArray(portrait.cells) &&
-    portrait.cells.length >= portrait.width * portrait.height;
-  if (!valid) {
-    // Graceful blank grid: the header still renders, just without a face.
-    console.warn('warning: portrait missing or invalid — using a blank 40x40 grid');
-    return { width: 40, height: 40, cells: new Array(40 * 40).fill(0.08) };
-  }
-  return portrait;
-}
-
-// Normalise fallback/API streak data into 53 weeks x 7 days and derive the
-// figures + longest-run cells the heatmap highlights.
-function normaliseStreak(raw) {
-  let weeks = (raw?.weeks ?? []).map((week) => {
-    if (Array.isArray(week)) {
-      // Fallback shape: a week is just 7 level numbers.
-      return { firstDay: null, days: week.map((level) => ({ level, count: level > 0 ? 1 : 0 })) };
-    }
-    return week;
-  });
-  weeks = weeks.slice(-53);
-  while (weeks.length < 53) {
-    weeks.unshift({ firstDay: null, days: Array.from({ length: 7 }, () => ({ level: 0, count: 0 })) });
-  }
-  weeks = weeks.map((week) => ({
-    firstDay: week.firstDay ?? null,
-    days: Array.from({ length: 7 }, (_, i) => {
-      const day = week.days?.[i] ?? { level: 0, count: 0 };
-      return {
-        level: Math.min(4, Math.max(0, Math.round(day.level ?? 0))),
-        count: Math.max(0, day.count ?? 0),
-      };
-    }),
+  const inStreak = new Set(bestLen > 1 ? Array.from({ length: bestLen }, (_, k) => bestStart + k) : []);
+  weeks.forEach((week, wi) => week.forEach((count, di) => {
+    const lvl = count === 0 ? 0 : count < 3 ? 1 : count < 6 ? 2 : count < 10 ? 3 : 4;
+    const dim = inStreak.size && !inStreak.has(wi * 7 + di);
+    body += sq(gx + wi * PITCH, gy + di * PITCH, t.ramp[lvl],
+      A('pop', 0.15 + wi * 0.03 + di * 0.02), SQ, dim ? 'opacity="0.45"' : '');
   }));
-
-  const flat = weeks.flatMap((week) => week.days);
-  const active = flat.map((day) => day.count > 0 || day.level > 0);
-  let longest = 0;
-  let longestEnd = -1;
-  let run = 0;
-  active.forEach((on, i) => {
-    run = on ? run + 1 : 0;
-    if (run > longest) {
-      longest = run;
-      longestEnd = i;
-    }
+  // longest-streak squares light up day by day on top, rest stays dim
+  [...inStreak].forEach((cellIdx, k) => {
+    const wi = Math.floor(cellIdx / 7), di = cellIdx % 7;
+    body += sq(gx + wi * PITCH, gy + di * PITCH, t.ramp[4],
+      A('pop', 2.2 + k * 0.12), SQ, 'opacity="0"');
   });
-  const longestCells = new Set();
-  for (let i = longestEnd - longest + 1; i <= longestEnd && longest > 0; i++) {
-    longestCells.add(i);
-  }
-  // Current streak: trailing active days; a still-empty today doesn't break it.
-  let current = 0;
-  for (let i = flat.length - 1; i >= 0; i--) {
-    if (active[i]) current++;
-    else if (i === flat.length - 1 && current === 0) continue;
-    else break;
-  }
-  const countedTotal = flat.reduce((sum, day) => sum + day.count, 0);
-  return {
-    weeks,
-    total: raw?.total ?? countedTotal,
-    // Trust explicit figures only when the calendar itself is all-empty
-    // (e.g. fallback zeros); otherwise the calendar is the source of truth.
-    current: longest > 0 ? current : (raw?.current ?? 0),
-    longest: longest > 0 ? longest : (raw?.longest ?? 0),
-    longestCells,
-  };
-}
-
-function normaliseData(raw) {
-  const stats = { ...DEFAULT_FALLBACK.stats, ...(raw?.stats ?? {}) };
-  for (const key of Object.keys(stats)) stats[key] = Math.max(0, Math.round(stats[key] || 0));
-  const languages = (raw?.languages ?? DEFAULT_FALLBACK.languages)
-    .filter((l) => l && typeof l.name === 'string' && l.percent > 0)
-    .slice(0, 6);
-  return {
-    stats,
-    languages: languages.length ? languages : DEFAULT_FALLBACK.languages,
-    streak: normaliseStreak(raw?.streak ?? DEFAULT_FALLBACK.streak),
-  };
-}
-
-/* -------------------------------------------------------------- GitHub API */
-
-async function fetchJson(url, options = {}) {
-  const res = await fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(10_000),
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': `${USERNAME}-profile-readme`,
-      ...(process.env.GITHUB_TOKEN
-        ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
-        : {}),
-      ...(options.headers ?? {}),
-    },
+  const totals = [
+    [`${data.total}`, 'contributions in the last year'],
+    [`${data.current}`, 'day current streak'],
+    [`${data.longest}`, 'day longest streak'],
+  ];
+  totals.forEach(([value, label], i) => {
+    const x = gx + i * 238;
+    body += `<g class="${A('rise', 1.8 + i * 0.3)}">` +
+      sq(x, 196, t.ramp[4]) +
+      `<text class="mono" x="${x + 22}" y="208" font-size="17" font-weight="800" fill="${t.text}">${value}</text>` +
+      `<text x="${x + 22 + value.length * 10.5 + 8}" y="208" font-size="13.5" fill="${t.muted}">${label}</text></g>`;
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  return res.json();
+  body += `<g class="${A('fade', 2.8)}"><text class="mono" x="${W - PAD - 154}" y="208" font-size="12" fill="${t.faint}">less</text>` +
+    t.ramp.map((c, i) => sq(W - PAD - 118 + i * PITCH, 197, c)).join('') +
+    `<text class="mono" x="${W - PAD}" y="208" font-size="12" text-anchor="end" fill="${t.faint}">more</text></g>`;
+  return svg(W, H, t, DUR, ['pop', 'fade', 'rise'], body,
+    `Contribution heatmap: ${data.total} contributions, current streak ${data.current} days, longest streak ${data.longest} days`);
 }
 
-const LEVEL_MAP = { NONE: 0, FIRST_QUARTILE: 1, SECOND_QUARTILE: 2, THIRD_QUARTILE: 3, FOURTH_QUARTILE: 4 };
+// ---------- projects (8s loop, 2x2 grid via README) ----------
+const PROJECTS = {
+  emilia: ['Emilia', 'Discord bot — music, family system,', 'leveling, invite tracker, web dashboard', 'Node.js · Discord.js · Lavalink'],
+  'app-locker': ['App Locker', 'Windows app lock with password &', 'pattern layers on every launch', 'C# · WinForms · WebView2'],
+  'screen-recorder': ['Screen Recorder', 'Windows recorder — instant replay,', '4K60 capture, global hotkeys', 'C# · FFmpeg · NVENC'],
+  sollie: ['Sollie', 'Multi-site dashboard with AI assistant', 'and live site management', 'React · TypeScript · Node.js'],
+};
+function project(t, key, index) {
+  const [title, line1, line2, tech] = PROJECTS[key];
+  const DUR = 8, w = 432, h = 196, off = index * 0.22;
+  const rand = rng([...key].reduce((a, c) => a + c.charCodeAt(0) * 31, 7));
+  let squares = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) {
+    const v = rand();
+    squares += sq(24 + c * PITCH, 122 + r * PITCH,
+      t.ramp[v < 0.3 ? 0 : v < 0.55 ? 1 : v < 0.78 ? 2 : v < 0.93 ? 3 : 4],
+      A('twinkle', off + 0.6 + ((c * 7 + r * 3) % 10) * 0.13));
+  }
+  const body = `<g class="${A('rise', off + 0.1)}">` +
+    `<rect x="24" y="24" width="11" height="11" rx="${RAD}" fill="${t.ramp[4]}"/>` +
+    `<text x="44" y="35" font-size="20" font-weight="800" fill="${t.text}">${title}</text>` +
+    `<text x="24" y="66" font-size="14.5" fill="${t.muted}">${esc(line1)}</text>` +
+    `<text x="24" y="88" font-size="14.5" fill="${t.muted}">${esc(line2)}</text></g>` +
+    squares +
+    `<g class="${A('fade', off + 1.2)}"><text class="mono" x="${w - 24}" y="170" font-size="12" text-anchor="end" fill="${t.faint}">${esc(tech)}</text></g>`;
+  return svg(w, h, t, DUR, ['rise', 'fade', 'twinkle'], body,
+    `${title} — ${line1} ${line2}`);
+}
 
-async function fetchGraphQL() {
-  const query = `query($login: String!) {
-    user(login: $login) {
+// ---------- links (6s loop) ----------
+function link(t, kind, index) {
+  const DUR = 6, w = 432, h = 84;
+  const isGh = kind === 'github';
+  const label = isGh ? 'github.com/Anuragkhu' : 'Discord support server';
+  const body = `<g class="${A('pop', 0.2 + index * 0.35)}"><g class="pulse">` +
+    `<rect x="24" y="18" width="48" height="48" rx="10" fill="${t.tile}" stroke="${t.tileBorder}"/>` +
+    `<g transform="translate(48 42) scale(0.95)">${LOGOS[kind](t)}</g>` +
+    `<text x="90" y="40" font-size="17" font-weight="800" fill="${t.text}">${isGh ? 'GitHub' : 'Discord'}</text>` +
+    `<text class="mono" x="90" y="61" font-size="12.5" fill="${t.muted}">${label}</text></g></g>`;
+  return svg(w, h, t, DUR, ['pop', 'pulse'], body,
+    isGh ? 'GitHub — github.com/Anuragkhu' : 'Discord — Emilia support server');
+}
+
+// ---------- footer (6s loop) ----------
+function footer(t) {
+  const DUR = 6, H = 156;
+  const cmd = '$ git push origin main';
+  let body = '';
+  // command types out character by character, square cursor follows
+  [...cmd].forEach((ch, i) => {
+    body += `<text class="mono ${A('fade', 0.15 + i * 0.07)}" x="${PAD + i * 8.7}" y="46" font-size="14.5" fill="${t.muted}">${esc(ch === ' ' ? ' ' : ch)}</text>`;
+  });
+  const cursorCss =
+    `@keyframes typecursor{0%{transform:translateX(0);opacity:0}4%{opacity:1}30%{transform:translateX(${cmd.length * 8.7}px);opacity:1}38%{opacity:0}46%{opacity:1}54%{opacity:0}82%{opacity:0}100%{transform:translateX(${cmd.length * 8.7}px);opacity:0}}` +
+    `.typecursor{animation:typecursor ${DUR}s infinite both}`;
+  body += sq(PAD, 35, t.ramp[4], 'typecursor', 9, 'opacity="0"');
+  // progress bar of squares fills left to right
+  const total = 55;
+  for (let i = 0; i < total; i++) {
+    body += sq(PAD + i * PITCH, 68, t.ramp[i < total - 8 ? 4 : i < total - 3 ? 3 : 2],
+      A('pop', 1.7 + i * 0.028));
+  }
+  body += `<g class="${A('fade', 3.5)}">` +
+    `<text class="mono" x="${PAD}" y="122" font-size="13.5" font-weight="700" fill="${GREEN}">Everything up-to-date</text>` +
+    `<text class="mono" x="${W - PAD}" y="122" font-size="12" text-anchor="end" fill="${t.faint}">built from contribution squares · auto-updated daily</text></g>`;
+  return svg(W, H, t, DUR, ['pop', 'fade'], body,
+    'Everything up-to-date — built from contribution squares, auto-updated daily',
+    cursorCss);
+}
+
+// ---------- live data (optional) ----------
+async function liveData() {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) return null;
+  const query = `query {
+    viewer {
+      repositories(ownerAffiliations: OWNER, first: 100, isFork: false) {
+        totalCount
+        nodes {
+          stargazerCount
+          languages(first: 8, orderBy: {field: SIZE, direction: DESC}) {
+            edges { size node { name } }
+          }
+        }
+      }
       contributionsCollection {
         totalCommitContributions
         totalPullRequestContributions
         totalIssueContributions
         contributionCalendar {
           totalContributions
-          weeks {
-            firstDay
-            contributionDays { date contributionCount contributionLevel }
-          }
-        }
-      }
-      repositories(first: 100, ownerAffiliations: OWNER, privacy: PUBLIC, isFork: false) {
-        totalCount
-        nodes {
-          stargazerCount
-          languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
-            edges { size node { name } }
-          }
+          weeks { contributionDays { contributionCount } }
         }
       }
     }
   }`;
-  const json = await fetchJson('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, variables: { login: USERNAME } }),
-  });
-  const user = json?.data?.user;
-  if (!user) throw new Error('GraphQL returned no user');
-
-  const contrib = user.contributionsCollection;
-  const calendar = contrib.contributionCalendar;
-  const repos = user.repositories.nodes ?? [];
-
-  // Language share by bytes across owned public repos: top 5 + Other.
-  const bytes = new Map();
-  for (const repo of repos) {
-    for (const edge of repo.languages?.edges ?? []) {
-      bytes.set(edge.node.name, (bytes.get(edge.node.name) ?? 0) + edge.size);
-    }
-  }
-  const totalBytes = [...bytes.values()].reduce((a, b) => a + b, 0);
-  let languages = null;
-  if (totalBytes > 0) {
-    const sorted = [...bytes.entries()].sort((a, b) => b[1] - a[1]);
-    languages = sorted.slice(0, 5).map(([name, size]) => ({
-      name,
-      percent: (size / totalBytes) * 100,
-    }));
-    const rest = sorted.slice(5).reduce((sum, [, size]) => sum + size, 0);
-    if (rest > 0) languages.push({ name: 'Other', percent: (rest / totalBytes) * 100 });
-  }
-
-  return {
-    stats: {
-      commits: contrib.totalCommitContributions,
-      prs: contrib.totalPullRequestContributions,
-      issues: contrib.totalIssueContributions,
-      stars: repos.reduce((sum, repo) => sum + (repo.stargazerCount ?? 0), 0),
-      repos: user.repositories.totalCount,
-    },
-    languages,
-    streak: {
-      total: calendar.totalContributions,
-      weeks: calendar.weeks.map((week) => ({
-        firstDay: week.firstDay,
-        days: week.contributionDays.map((day) => ({
-          level: LEVEL_MAP[day.contributionLevel] ?? 0,
-          count: day.contributionCount,
-        })),
-      })),
-    },
-  };
-}
-
-// Merge live data over the fallback piece by piece: whatever the API could
-// not provide keeps its fallback value. Never throws.
-async function loadData(fallback) {
-  const merged = {
-    stats: { ...fallback.stats },
-    languages: fallback.languages,
-    streak: fallback.streak,
-  };
-
-  if (process.env.GITHUB_TOKEN) {
-    try {
-      const live = await fetchGraphQL();
-      merged.stats = { ...merged.stats, ...live.stats };
-      if (live.languages) merged.languages = live.languages;
-      if (live.streak) merged.streak = live.streak;
-      console.log('data: GitHub GraphQL');
-    } catch (err) {
-      console.warn(`warning: GraphQL fetch failed (${err.message}) — using fallback data`);
-    }
-  }
-
-  // REST user endpoint works unauthenticated and is the authority on
-  // public_repos (GraphQL above counts owned non-fork public repos).
   try {
-    const user = await fetchJson(`https://api.github.com/users/${USERNAME}`);
-    if (Number.isInteger(user.public_repos)) merged.stats.repos = user.public_repos;
-    if (!process.env.GITHUB_TOKEN) console.log('data: GitHub REST (public_repos) + fallback');
-  } catch (err) {
-    console.warn(`warning: REST fetch failed (${err.message}) — keeping fallback repo count`);
-  }
-
-  return normaliseData(merged);
-}
-
-/* --------------------------------------------------------------------- main */
-
-async function main() {
-  const fallbackRaw = (await loadJson(FALLBACK_PATH, 'data/fallback.json')) ?? DEFAULT_FALLBACK;
-  const fallback = {
-    stats: { ...DEFAULT_FALLBACK.stats, ...(fallbackRaw.stats ?? {}) },
-    languages: fallbackRaw.languages ?? DEFAULT_FALLBACK.languages,
-    streak: fallbackRaw.streak ?? DEFAULT_FALLBACK.streak,
-  };
-  const [portrait, data] = await Promise.all([loadPortrait(), loadData(fallback)]);
-
-  const sections = {
-    header: (theme) => header(theme, portrait),
-    about: (theme) => about(theme),
-    stack: (theme) => stack(theme),
-    stats: (theme) => stats(theme, data),
-    languages: (theme) => languages(theme, data),
-    streak: (theme) => streak(theme, data),
-    ...Object.fromEntries(
-      Object.entries(PROJECTS).map(([name, project]) => [name, (theme) => projectCard(theme, project)]),
-    ),
-    ...Object.fromEntries(
-      Object.entries(LINKS).map(([name, link]) => [name, (theme) => linkButton(theme, link)]),
-    ),
-    footer: (theme) => footer(theme),
-  };
-
-  await mkdir(ASSETS_DIR, { recursive: true });
-  const written = [];
-  for (const [name, build] of Object.entries(sections)) {
-    for (const [suffix, theme] of [['', THEMES.dark], ['-light', THEMES.light]]) {
-      const file = path.join(ASSETS_DIR, `${name}${suffix}.svg`);
-      const svg = build(theme);
-      await writeFile(file, svg);
-      written.push(`${path.relative(ROOT, file)} (${(svg.length / 1024).toFixed(1)} KB)`);
+    const res = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+    });
+    if (!res.ok) throw new Error(`GraphQL ${res.status}`);
+    const json = await res.json();
+    const v = json.data.viewer;
+    const cc = v.contributionsCollection;
+    const langSizes = new Map();
+    let stars = 0;
+    for (const repo of v.repositories.nodes) {
+      stars += repo.stargazerCount;
+      for (const e of repo.languages.edges) {
+        langSizes.set(e.node.name, (langSizes.get(e.node.name) || 0) + e.size);
+      }
     }
+    const langTotal = [...langSizes.values()].reduce((a, b) => a + b, 0);
+    const languages = [...langSizes.entries()]
+      .sort((a, b) => b[1] - a[1]).slice(0, 5)
+      .map(([name, size]) => ({ name, percent: Math.round(size / langTotal * 100) }));
+    const weeks = cc.contributionCalendar.weeks.map(w =>
+      w.contributionDays.map(d => d.contributionCount));
+    const flat = weeks.flat();
+    let longest = 0, run = 0;
+    for (const c of flat) { run = c > 0 ? run + 1 : 0; longest = Math.max(longest, run); }
+    let current = 0;
+    for (let i = flat.length - 1; i >= 0; i--) {
+      if (flat[i] > 0) current++;
+      else if (i === flat.length - 1) continue; // today may still be empty
+      else break;
+    }
+    return {
+      stats: {
+        commits: cc.totalCommitContributions,
+        prs: cc.totalPullRequestContributions,
+        issues: cc.totalIssueContributions,
+        stars, repos: v.repositories.totalCount,
+      },
+      languages: languages.length ? languages : fallback.languages,
+      streak: {
+        total: cc.contributionCalendar.totalContributions,
+        current, longest, weeks,
+      },
+    };
+  } catch (err) {
+    console.warn(`live data unavailable (${err.message}), using fallback`);
+    return null;
   }
-  console.log(`wrote ${written.length} SVGs:\n  ${written.join('\n  ')}`);
 }
 
-main().catch((err) => {
-  console.error(`generate.mjs failed: ${err.stack ?? err}`);
-  process.exitCode = 1;
-});
+// ---------- main ----------
+const data = (await liveData()) || fallback;
+mkdirSync(join(ROOT, 'assets'), { recursive: true });
+
+const builders = {
+  header: (t) => header(t),
+  about: (t) => about(t),
+  stack: (t) => stack(t),
+  stats: (t) => stats(t, data.stats),
+  languages: (t) => languages(t, data.languages),
+  streak: (t) => streak(t, data.streak),
+  'project-emilia': (t) => project(t, 'emilia', 0),
+  'project-app-locker': (t) => project(t, 'app-locker', 1),
+  'project-screen-recorder': (t) => project(t, 'screen-recorder', 2),
+  'project-sollie': (t) => project(t, 'sollie', 3),
+  'link-github': (t) => link(t, 'github', 0),
+  'link-discord': (t) => link(t, 'discord', 1),
+  footer: (t) => footer(t),
+};
+
+for (const [name, build] of Object.entries(builders)) {
+  writeFileSync(join(ROOT, 'assets', `${name}.svg`), build(THEMES.dark));
+  writeFileSync(join(ROOT, 'assets', `${name}-light.svg`), build(THEMES.light));
+  console.log(`assets/${name}.svg + ${name}-light.svg`);
+}
+console.log('done');
