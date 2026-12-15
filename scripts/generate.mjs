@@ -413,10 +413,10 @@ function streak(t, data) {
 
 // ---------- projects (8s loop, 2x2 grid via README) ----------
 const PROJECTS = {
-  emilia: ['Emilia', 'Discord bot — music, family system,', 'leveling, invite tracker, web dashboard', 'Node.js · Discord.js · Lavalink'],
-  'app-locker': ['App Locker', 'Windows app lock with password &', 'pattern layers on every launch', 'C# · WinForms · WebView2'],
-  'screen-recorder': ['Screen Recorder', 'Windows recorder — instant replay,', '4K60 capture, global hotkeys', 'C# · FFmpeg · NVENC'],
-  sollie: ['Sollie', 'Multi-site dashboard with AI assistant', 'and live site management', 'React · TypeScript · Node.js'],
+  emilia: ['Sollie Dashboard', 'Multi-site website manager with', 'approvals and AI assistant', 'React · Dashboard · AI'],
+  'app-locker': ['Sollie v2 Dashboard', 'Redesigned site dashboard with entry', 'animation and live settings', 'React · Animation · UI'],
+  'screen-recorder': ['Katana Samurai', 'Cinematic samurai website with', 'scroll-driven scenes', 'Three.js · WebGL · Website'],
+  sollie: ['Muse AI Portfolio', 'Neo-brutalist portfolio with 3D', 'and scroll animation', 'Portfolio · 3D · Motion'],
 };
 function project(t, key, index) {
   const [title, line1, line2, tech] = PROJECTS[key];
