@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="300" viewBox="0 0 860 300" role="img" aria-label="About Anurag — git log of projects">
+<title>About Anurag — git log of projects</title>
+<style>
+text{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace}
+.t{fill:#241b3a}.m{fill:#6b6285}.a{fill:#6d3fd4}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop 14s ease-in-out infinite both}
+.slide{animation:slide 14s ease-in-out infinite both}
+.flip{transform-box:fill-box;transform-origin:center;animation:flip 14s ease-in-out infinite both}
+.drop{transform-box:fill-box;transform-origin:center;animation:drop 14s ease-in-out infinite both}
+.field{transform-box:fill-box;transform-origin:center;animation:field 14s ease-in-out infinite both}
+.pulse{animation:pulse 14s ease-in-out infinite both}
+@keyframes pop{0%{opacity:0;transform:scale(.3)}4%{opacity:1;transform:scale(1.15)}6%{opacity:1;transform:scale(1)}88%{opacity:1;transform:scale(1)}96%,100%{opacity:0;transform:scale(.3)}}
+@keyframes slide{0%{opacity:0;transform:translateX(-14px)}6%{opacity:1;transform:translateX(0)}88%{opacity:1;transform:translateX(0)}96%,100%{opacity:0;transform:translateX(10px)}}
+@keyframes flip{0%{opacity:0;transform:perspective(600px) rotateX(90deg)}6%{opacity:1;transform:perspective(600px) rotateX(0deg)}88%{opacity:1;transform:perspective(600px) rotateX(0deg)}96%,100%{opacity:0;transform:perspective(600px) rotateX(-90deg)}}
+@keyframes drop{0%{opacity:0;transform:translateY(-26px)}6%{opacity:1;transform:translateY(0)}88%{opacity:1;transform:translateY(0)}96%,100%{opacity:0;transform:translateY(14px)}}
+@keyframes field{0%,12%{opacity:var(--o,.3);transform:scale(1)}30%,88%{opacity:0;transform:scale(.4)}96%,100%{opacity:var(--o,.3);transform:scale(1)}}
+@keyframes pulse{0%{opacity:0}6%{opacity:.9}30%{opacity:.35}45%{opacity:.9}60%{opacity:.35}75%{opacity:.9}88%{opacity:.9}96%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x="0.5" y="0.5" width="859" height="299" rx="16" fill="#ffffff" stroke="#e2d9f5"/>
+<rect class="slide" style="animation-delay:0s" x="1" y="1" width="858" height="44" rx="16" fill="#f6f2fd"/>
+<rect x="1" y="30" width="858" height="15" fill="#f6f2fd"/>
+<circle class="pop" style="animation-delay:0.1s" cx="34" cy="23" r="6" fill="#9a7ede"/>
+<circle class="pop" style="animation-delay:0.2s" cx="56" cy="23" r="6" fill="#7c5cd6"/>
+<circle class="pop" style="animation-delay:0.3s" cx="78" cy="23" r="6" fill="#4c2a9e"/>
+<text class="slide m" style="animation-delay:0.25s" x="112" y="28" font-size="13" font-weight="400" text-anchor="start">~/anurag — git log</text>
+<text class="slide" style="animation-delay:0.35s" x="36" y="92" font-size="13.5"><tspan class="a" font-weight="700">$</tspan><tspan class="t"> git log --graph --oneline --all</tspan></text>
+<text class="slide" style="animation-delay:0.6s" x="36" y="123" font-size="13"><tspan class="a" font-weight="700">* </tspan><tspan class="a">a3f9c1e</tspan><tspan class="m"> (HEAD -&gt; main)</tspan><tspan class="m"> 2026-12 · </tspan><tspan class="t">Emilia — Discord bot: music, family, leveling, dashboard</tspan></text>
+<text class="slide" style="animation-delay:0.9s" x="36" y="154" font-size="13"><tspan class="a" font-weight="700">* </tspan><tspan class="a">7b21d04</tspan><tspan class="m"> 2026-12 · </tspan><tspan class="t">App Locker &amp; Screen Recorder — Windows desktop apps in C#</tspan></text>
+<text class="slide" style="animation-delay:1.2s" x="36" y="185" font-size="13"><tspan class="a" font-weight="700">* </tspan><tspan class="a">c84e6a2</tspan><tspan class="m"> 2026-11 · </tspan><tspan class="t">Animated websites &amp; dashboards — React, Three.js, motion-first UI</tspan></text>
+<text class="slide" style="animation-delay:1.5s" x="36" y="216" font-size="13"><tspan class="a" font-weight="700">* </tspan><tspan class="a">51f0b9d</tspan><tspan class="m"> 2026-10 · </tspan><tspan class="t">RO water delivery — customer app, employee app &amp; owner admin panel</tspan></text>
+<text class="slide" style="animation-delay:1.8s" x="36" y="247" font-size="13"><tspan class="a" font-weight="700">* </tspan><tspan class="a">9d3a771</tspan><tspan class="m"> 2026-09 · </tspan><tspan class="t">Anime lyric edits — beat-cut, 60fps, lyrics in the song's language</tspan></text>
+<text class="slide" style="animation-delay:2.1s" x="36" y="278" font-size="13"><tspan class="a" font-weight="700">* </tspan><tspan class="a">0000001</tspan><tspan class="m"> 2025-01 · </tspan><tspan class="t">init: first commit — started building for the web</tspan></text>
+</svg>

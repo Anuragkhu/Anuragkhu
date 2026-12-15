@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="150" viewBox="0 0 860 150" role="img" aria-label="Everything up-to-date">
+<title>Everything up-to-date</title>
+<style>
+text{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace}
+.t{fill:#241b3a}.m{fill:#6b6285}.a{fill:#6d3fd4}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop 12s ease-in-out infinite both}
+.slide{animation:slide 12s ease-in-out infinite both}
+.flip{transform-box:fill-box;transform-origin:center;animation:flip 12s ease-in-out infinite both}
+.drop{transform-box:fill-box;transform-origin:center;animation:drop 12s ease-in-out infinite both}
+.field{transform-box:fill-box;transform-origin:center;animation:field 12s ease-in-out infinite both}
+.pulse{animation:pulse 12s ease-in-out infinite both}
+@keyframes pop{0%{opacity:0;transform:scale(.3)}4%{opacity:1;transform:scale(1.15)}6%{opacity:1;transform:scale(1)}88%{opacity:1;transform:scale(1)}96%,100%{opacity:0;transform:scale(.3)}}
+@keyframes slide{0%{opacity:0;transform:translateX(-14px)}6%{opacity:1;transform:translateX(0)}88%{opacity:1;transform:translateX(0)}96%,100%{opacity:0;transform:translateX(10px)}}
+@keyframes flip{0%{opacity:0;transform:perspective(600px) rotateX(90deg)}6%{opacity:1;transform:perspective(600px) rotateX(0deg)}88%{opacity:1;transform:perspective(600px) rotateX(0deg)}96%,100%{opacity:0;transform:perspective(600px) rotateX(-90deg)}}
+@keyframes drop{0%{opacity:0;transform:translateY(-26px)}6%{opacity:1;transform:translateY(0)}88%{opacity:1;transform:translateY(0)}96%,100%{opacity:0;transform:translateY(14px)}}
+@keyframes field{0%,12%{opacity:var(--o,.3);transform:scale(1)}30%,88%{opacity:0;transform:scale(.4)}96%,100%{opacity:var(--o,.3);transform:scale(1)}}
+@keyframes pulse{0%{opacity:0}6%{opacity:.9}30%{opacity:.35}45%{opacity:.9}60%{opacity:.35}75%{opacity:.9}88%{opacity:.9}96%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x="0.5" y="0.5" width="859" height="149" rx="16" fill="#ffffff" stroke="#e2d9f5"/>
+<text class="slide" style="animation-delay:0.2s" x="36" y="44" font-size="13.5"><tspan class="a" font-weight="700">$</tspan><tspan class="t"> git push origin main</tspan></text>
+<rect class="pop" style="animation-delay:0.5s" x="36" y="60" width="14" height="14" rx="3" fill="#c0abee"/>
+<rect class="pop" style="animation-delay:0.55s" x="54" y="60" width="14" height="14" rx="3" fill="#bca7ed"/>
+<rect class="pop" style="animation-delay:0.59s" x="72" y="60" width="14" height="14" rx="3" fill="#b9a3eb"/>
+<rect class="pop" style="animation-delay:0.64s" x="90" y="60" width="14" height="14" rx="3" fill="#b59fea"/>
+<rect class="pop" style="animation-delay:0.68s" x="108" y="60" width="14" height="14" rx="3" fill="#b29be8"/>
+<rect class="pop" style="animation-delay:0.73s" x="126" y="60" width="14" height="14" rx="3" fill="#af97e7"/>
+<rect class="pop" style="animation-delay:0.77s" x="144" y="60" width="14" height="14" rx="3" fill="#ab93e5"/>
+<rect class="pop" style="animation-delay:0.82s" x="162" y="60" width="14" height="14" rx="3" fill="#a88fe4"/>
+<rect class="pop" style="animation-delay:0.86s" x="180" y="60" width="14" height="14" rx="3" fill="#a58be3"/>
+<rect class="pop" style="animation-delay:0.91s" x="198" y="60" width="14" height="14" rx="3" fill="#a187e1"/>
+<rect class="pop" style="animation-delay:0.95s" x="216" y="60" width="14" height="14" rx="3" fill="#9e83e0"/>
+<rect class="pop" style="animation-delay:1s" x="234" y="60" width="14" height="14" rx="3" fill="#9a7fde"/>
+<rect class="pop" style="animation-delay:1.04s" x="252" y="60" width="14" height="14" rx="3" fill="#987cde"/>
+<rect class="pop" style="animation-delay:1.09s" x="270" y="60" width="14" height="14" rx="3" fill="#9679dd"/>
+<rect class="pop" style="animation-delay:1.13s" x="288" y="60" width="14" height="14" rx="3" fill="#9477dc"/>
+<rect class="pop" style="animation-delay:1.17s" x="306" y="60" width="14" height="14" rx="3" fill="#9275dc"/>
+<rect class="pop" style="animation-delay:1.22s" x="324" y="60" width="14" height="14" rx="3" fill="#9072db"/>
+<rect class="pop" style="animation-delay:1.27s" x="342" y="60" width="14" height="14" rx="3" fill="#8d70db"/>
+<rect class="pop" style="animation-delay:1.31s" x="360" y="60" width="14" height="14" rx="3" fill="#8b6dda"/>
+<rect class="pop" style="animation-delay:1.36s" x="378" y="60" width="14" height="14" rx="3" fill="#896bd9"/>
+<rect class="pop" style="animation-delay:1.4s" x="396" y="60" width="14" height="14" rx="3" fill="#8768d9"/>
+<rect class="pop" style="animation-delay:1.44s" x="414" y="60" width="14" height="14" rx="3" fill="#8566d8"/>
+<rect class="pop" style="animation-delay:1.49s" x="432" y="60" width="14" height="14" rx="3" fill="#8363d8"/>
+<rect class="pop" style="animation-delay:1.54s" x="450" y="60" width="14" height="14" rx="3" fill="#8061d7"/>
+<rect class="pop" style="animation-delay:1.58s" x="468" y="60" width="14" height="14" rx="3" fill="#7e5fd7"/>
+<rect class="pop" style="animation-delay:1.63s" x="486" y="60" width="14" height="14" rx="3" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:1.67s" x="504" y="60" width="14" height="14" rx="3" fill="#7959d2"/>
+<rect class="pop" style="animation-delay:1.72s" x="522" y="60" width="14" height="14" rx="3" fill="#7555ce"/>
+<rect class="pop" style="animation-delay:1.76s" x="540" y="60" width="14" height="14" rx="3" fill="#7251ca"/>
+<rect class="pop" style="animation-delay:1.81s" x="558" y="60" width="14" height="14" rx="3" fill="#6e4ec6"/>
+<rect class="pop" style="animation-delay:1.85s" x="576" y="60" width="14" height="14" rx="3" fill="#6b4ac2"/>
+<rect class="pop" style="animation-delay:1.9s" x="594" y="60" width="14" height="14" rx="3" fill="#6847be"/>
+<rect class="pop" style="animation-delay:1.94s" x="612" y="60" width="14" height="14" rx="3" fill="#6443ba"/>
+<rect class="pop" style="animation-delay:1.99s" x="630" y="60" width="14" height="14" rx="3" fill="#6140b6"/>
+<rect class="pop" style="animation-delay:2.03s" x="648" y="60" width="14" height="14" rx="3" fill="#5d3cb2"/>
+<rect class="pop" style="animation-delay:2.08s" x="666" y="60" width="14" height="14" rx="3" fill="#5a38ae"/>
+<rect class="pop" style="animation-delay:2.12s" x="684" y="60" width="14" height="14" rx="3" fill="#5635aa"/>
+<rect class="pop" style="animation-delay:2.17s" x="702" y="60" width="14" height="14" rx="3" fill="#5331a6"/>
+<rect class="pop" style="animation-delay:2.21s" x="720" y="60" width="14" height="14" rx="3" fill="#4f2ea2"/>
+<rect class="pop" style="animation-delay:2.26s" x="738" y="60" width="14" height="14" rx="3" fill="#4c2a9e"/>
+<text class="slide a" style="animation-delay:2.4s" x="824" y="73" font-size="13" font-weight="700" text-anchor="end">100%</text>
+<text class="slide" style="animation-delay:2.6s" x="36" y="106" font-size="13.5"><tspan class="a">Everything up-to-date.</tspan></text>
+<text class="slide m" style="animation-delay:2.85s" x="36" y="130" font-size="12" font-weight="400" text-anchor="start">Built from contribution squares · auto-updated daily</text>
+</svg>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="64" viewBox="0 0 260 64" role="img" aria-label="GitHub">
+<title>GitHub</title>
+<style>
+text{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace}
+.t{fill:#241b3a}.m{fill:#6b6285}.a{fill:#6d3fd4}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop 12s ease-in-out infinite both}
+.slide{animation:slide 12s ease-in-out infinite both}
+.flip{transform-box:fill-box;transform-origin:center;animation:flip 12s ease-in-out infinite both}
+.drop{transform-box:fill-box;transform-origin:center;animation:drop 12s ease-in-out infinite both}
+.field{transform-box:fill-box;transform-origin:center;animation:field 12s ease-in-out infinite both}
+.pulse{animation:pulse 12s ease-in-out infinite both}
+@keyframes pop{0%{opacity:0;transform:scale(.3)}4%{opacity:1;transform:scale(1.15)}6%{opacity:1;transform:scale(1)}88%{opacity:1;transform:scale(1)}96%,100%{opacity:0;transform:scale(.3)}}
+@keyframes slide{0%{opacity:0;transform:translateX(-14px)}6%{opacity:1;transform:translateX(0)}88%{opacity:1;transform:translateX(0)}96%,100%{opacity:0;transform:translateX(10px)}}
+@keyframes flip{0%{opacity:0;transform:perspective(600px) rotateX(90deg)}6%{opacity:1;transform:perspective(600px) rotateX(0deg)}88%{opacity:1;transform:perspective(600px) rotateX(0deg)}96%,100%{opacity:0;transform:perspective(600px) rotateX(-90deg)}}
+@keyframes drop{0%{opacity:0;transform:translateY(-26px)}6%{opacity:1;transform:translateY(0)}88%{opacity:1;transform:translateY(0)}96%,100%{opacity:0;transform:translateY(14px)}}
+@keyframes field{0%,12%{opacity:var(--o,.3);transform:scale(1)}30%,88%{opacity:0;transform:scale(.4)}96%,100%{opacity:var(--o,.3);transform:scale(1)}}
+@keyframes pulse{0%{opacity:0}6%{opacity:.9}30%{opacity:.35}45%{opacity:.9}60%{opacity:.35}75%{opacity:.9}88%{opacity:.9}96%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x="0.5" y="0.5" width="259" height="63" rx="16" fill="#ffffff" stroke="#e2d9f5"/>
+<rect class="pop" style="animation-delay:0.15s" x="20" y="13" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:0.23s" x="33" y="13" width="10" height="10" rx="2" fill="#4c2a9e"/>
+<rect class="pop" style="animation-delay:0.31s" x="46" y="13" width="10" height="10" rx="2" fill="#9a7ede"/>
+<rect class="pop" style="animation-delay:0.23s" x="20" y="26" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:0.31s" x="33" y="26" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:0.39s" x="46" y="26" width="10" height="10" rx="2" fill="#9a7ede"/>
+<rect class="pop" style="animation-delay:0.31s" x="20" y="39" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:0.39s" x="33" y="39" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:0.47s" x="46" y="39" width="10" height="10" rx="2" fill="#9a7ede"/>
+<text class="slide t" style="animation-delay:0.4s" x="72" y="32" font-size="16" font-weight="700" text-anchor="start">GitHub</text>
+<text class="slide m" style="animation-delay:0.55s" x="72" y="51" font-size="11.5" font-weight="400" text-anchor="start">github.com/Anuragkhu</text>
+</svg>

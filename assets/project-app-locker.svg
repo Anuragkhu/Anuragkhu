@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="190" viewBox="0 0 424 190" role="img" aria-label="App Locker — Windows app lock with password &amp; pattern layers. Locked apps never open unasked.">
+<title>App Locker — Windows app lock with password &amp; pattern layers. Locked apps never open unasked.</title>
+<style>
+text{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace}
+.t{fill:#ece7fa}.m{fill:#a79cc4}.a{fill:#a78bfa}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop 12s ease-in-out infinite both}
+.slide{animation:slide 12s ease-in-out infinite both}
+.flip{transform-box:fill-box;transform-origin:center;animation:flip 12s ease-in-out infinite both}
+.drop{transform-box:fill-box;transform-origin:center;animation:drop 12s ease-in-out infinite both}
+.field{transform-box:fill-box;transform-origin:center;animation:field 12s ease-in-out infinite both}
+.pulse{animation:pulse 12s ease-in-out infinite both}
+@keyframes pop{0%{opacity:0;transform:scale(.3)}4%{opacity:1;transform:scale(1.15)}6%{opacity:1;transform:scale(1)}88%{opacity:1;transform:scale(1)}96%,100%{opacity:0;transform:scale(.3)}}
+@keyframes slide{0%{opacity:0;transform:translateX(-14px)}6%{opacity:1;transform:translateX(0)}88%{opacity:1;transform:translateX(0)}96%,100%{opacity:0;transform:translateX(10px)}}
+@keyframes flip{0%{opacity:0;transform:perspective(600px) rotateX(90deg)}6%{opacity:1;transform:perspective(600px) rotateX(0deg)}88%{opacity:1;transform:perspective(600px) rotateX(0deg)}96%,100%{opacity:0;transform:perspective(600px) rotateX(-90deg)}}
+@keyframes drop{0%{opacity:0;transform:translateY(-26px)}6%{opacity:1;transform:translateY(0)}88%{opacity:1;transform:translateY(0)}96%,100%{opacity:0;transform:translateY(14px)}}
+@keyframes field{0%,12%{opacity:var(--o,.3);transform:scale(1)}30%,88%{opacity:0;transform:scale(.4)}96%,100%{opacity:var(--o,.3);transform:scale(1)}}
+@keyframes pulse{0%{opacity:0}6%{opacity:.9}30%{opacity:.35}45%{opacity:.9}60%{opacity:.35}75%{opacity:.9}88%{opacity:.9}96%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x="0.5" y="0.5" width="423" height="189" rx="16" fill="#0d0a14" stroke="#2a2145"/>
+<rect class="pop" style="animation-delay:0.57s" x="360" y="22" width="10" height="10" rx="2" fill="#c4b0ff"/>
+<rect class="pop" style="animation-delay:0.64s" x="373" y="22" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:0.71s" x="386" y="22" width="10" height="10" rx="2" fill="#5b3ea8"/>
+<rect class="pop" style="animation-delay:0.71s" x="373" y="35" width="10" height="10" rx="2" fill="#c4b0ff"/>
+<rect class="pop" style="animation-delay:0.64s" x="347" y="48" width="10" height="10" rx="2" fill="#3b2a63"/>
+<rect class="pop" style="animation-delay:0.71s" x="360" y="48" width="10" height="10" rx="2" fill="#3b2a63"/>
+<rect class="pop" style="animation-delay:0.85s" x="386" y="48" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:0.15s" x="28" y="34" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<rect class="pop" style="animation-delay:0.23s" x="41" y="34" width="10" height="10" rx="2" fill="#c4b0ff"/>
+<rect class="pop" style="animation-delay:0.31s" x="28" y="47" width="10" height="10" rx="2" fill="#5b3ea8"/>
+<rect class="pop" style="animation-delay:0.39s" x="41" y="47" width="10" height="10" rx="2" fill="#7c5cd6"/>
+<text class="slide t" style="animation-delay:0.3s" x="66" y="54" font-size="22" font-weight="700" text-anchor="start">App Locker</text>
+<text class="slide m" style="animation-delay:0.55s" x="28" y="92" font-size="13.5" font-weight="400" text-anchor="start">Windows app lock with password &amp; pattern layers.</text>
+<text class="slide m" style="animation-delay:0.73s" x="28" y="116" font-size="13.5" font-weight="400" text-anchor="start">Locked apps never open unasked.</text>
+<g class="slide" style="animation-delay:0.95s"><rect x="28" y="140" width="55.6" height="26" rx="8" fill="#171126" stroke="#2a2145"/><rect x="38" y="148" width="10" height="10" rx="2" fill="#5b3ea8"/><text class="t" x="55" y="157.5" font-size="12.5">C#</text></g>
+<g class="slide" style="animation-delay:1.1s"><rect x="93.6" y="140" width="102.4" height="26" rx="8" fill="#171126" stroke="#2a2145"/><rect x="103.6" y="148" width="10" height="10" rx="2" fill="#7c5cd6"/><text class="t" x="120.6" y="157.5" font-size="12.5">WinForms</text></g>
+<g class="slide" style="animation-delay:1.25s"><rect x="206" y="140" width="102.4" height="26" rx="8" fill="#171126" stroke="#2a2145"/><rect x="216" y="148" width="10" height="10" rx="2" fill="#c4b0ff"/><text class="t" x="233" y="157.5" font-size="12.5">WebView2</text></g>
+</svg>
