@@ -22,14 +22,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/stats.svg">
-    <img alt="GitHub stats: commits, pull requests, issues, stars and repos" src="assets/stats-light.svg" width="880">
+    <img alt="GitHub stats: commits, pull requests, issues, stars and repos" src="assets/stats-light.svg" width="432">
   </picture>
-</p>
-
-<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/languages.svg">
-    <img alt="Most used languages" src="assets/languages-light.svg" width="880">
+    <img alt="Most used languages" src="assets/languages-light.svg" width="432">
   </picture>
 </p>
 
