@@ -482,8 +482,10 @@ function footer(t) {
 async function liveData() {
   const token = process.env.GITHUB_TOKEN;
   if (!token) return null;
+  // Query the profile owner by login, NOT `viewer`: in GitHub Actions the
+  // token belongs to github-actions[bot], whose stats are all zero.
   const query = `query {
-    viewer {
+    user(login: "Anuragkhu") {
       repositories(ownerAffiliations: OWNER, first: 100, isFork: false) {
         totalCount
         nodes {
@@ -512,13 +514,16 @@ async function liveData() {
     });
     if (!res.ok) throw new Error(`GraphQL ${res.status}`);
     const json = await res.json();
-    const v = json.data.viewer;
+    if (json.errors?.length) throw new Error(`GraphQL ${json.errors[0].message}`);
+    const v = json.data.user;
     const cc = v.contributionsCollection;
     const langSizes = new Map();
     let stars = 0;
     for (const repo of v.repositories.nodes) {
       stars += repo.stargazerCount;
       for (const e of repo.languages.edges) {
+        // Skip markup/data formats so generated SVG assets don't swamp the card.
+        if (['SVG', 'XML', 'JSON', 'Markdown'].includes(e.node.name)) continue;
         langSizes.set(e.node.name, (langSizes.get(e.node.name) || 0) + e.size);
       }
     }
