@@ -41,13 +41,13 @@
   <a href="https://github.com/Anuragkhu">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/project-emilia.svg">
-      <img alt="Emilia — Discord bot with music, family system, leveling, invite tracker and web dashboard" src="assets/project-emilia-light.svg" width="432">
+      <img alt="Sollie Dashboard — multi-site website manager with approvals and AI assistant" src="assets/project-emilia-light.svg" width="432">
     </picture>
   </a>
   <a href="https://github.com/Anuragkhu">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/project-app-locker.svg">
-      <img alt="App Locker — Windows app lock with password and pattern layers" src="assets/project-app-locker-light.svg" width="432">
+      <img alt="Sollie v2 Dashboard — redesigned site dashboard with entry animation and live settings" src="assets/project-app-locker-light.svg" width="432">
     </picture>
   </a>
 </p>
@@ -56,13 +56,13 @@
   <a href="https://github.com/Anuragkhu">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/project-screen-recorder.svg">
-      <img alt="Screen Recorder — Windows recorder with instant replay, 4K60 capture and global hotkeys" src="assets/project-screen-recorder-light.svg" width="432">
+      <img alt="Katana Samurai — cinematic samurai website with scroll-driven scenes" src="assets/project-screen-recorder-light.svg" width="432">
     </picture>
   </a>
   <a href="https://github.com/Anuragkhu">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/project-sollie.svg">
-      <img alt="Sollie — multi-site dashboard with AI assistant and live site management" src="assets/project-sollie-light.svg" width="432">
+      <img alt="Muse AI Portfolio — neo-brutalist portfolio with 3D and scroll animation" src="assets/project-sollie-light.svg" width="432">
     </picture>
   </a>
 </p>
